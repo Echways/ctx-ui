@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
 using CtxUi.Core.Routing;
@@ -21,15 +22,20 @@ public sealed class ResourceHandlers(ISnapshotSource snapshots) :
 
     public ValueTask HandleAsync(ValidateTokenRequestContext context)
     {
-        if (Match(snapshots.Current, context.Request) is null)
+        if (!UsesGrantedResource(context.Request) && Match(snapshots.Current, context.Request.GetResources()) is null)
             context.Reject(Errors.InvalidTarget, Refusal);
 
         return ValueTask.CompletedTask;
     }
 
-    public static (string Url, string Slug)? Match(RoutingSnapshot snapshot, OpenIddictRequest request)
+    public static bool UsesGrantedResource(OpenIddictRequest request)
     {
-        return request.GetResources() is [var resource] ? snapshot.PublicEndpoints.Match(resource) : null;
+        return request.IsRefreshTokenGrantType() && !request.HasParameter(Parameters.Resource);
+    }
+
+    public static (string Url, string Slug)? Match(RoutingSnapshot snapshot, ImmutableArray<string> resources)
+    {
+        return resources is [var resource] ? snapshot.PublicEndpoints.Match(resource) : null;
     }
 
     public static PublicResource? Resolve(RoutingSnapshot snapshot, OpenIddictRequest request)

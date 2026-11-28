@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
@@ -164,6 +166,34 @@ public class OAuthDeviceTests
         Assert.Equal(HttpStatusCode.OK, answer.Status);
         Assert.NotEqual(refresh, answer.Refresh);
         Assert.Equal(HttpStatusCode.OK, await CallAsync(gateway, answer.Access!));
+    }
+
+    [Fact]
+    public async Task Refresh_without_resource_keeps_the_original_inbound()
+    {
+        await using var upstream = await FakeUpstream.StartAsync();
+        await using var gateway = await OAuthHarness.StartAsync();
+        await gateway.AddInboundAsync("echo", upstream.McpUrl);
+        await gateway.AddInboundAsync("docs", upstream.McpUrl);
+        var issued = await gateway.AddClientAsync("Иванов", ["echo", "docs"]);
+        var (flow, _, refresh) = await ConnectAsync(gateway, issued.Token);
+        using var _ = flow;
+
+        using var response = await gateway.Http.PostAsync(flow.TokenEndpoint, new FormUrlEncodedContent(
+            new Dictionary<string, string>
+            {
+                ["grant_type"] = "refresh_token",
+                ["client_id"] = flow.ClientId,
+                ["refresh_token"] = refresh
+            }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var tokens = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var access = tokens.GetProperty("access_token").GetString()!;
+        Assert.NotEqual(refresh, tokens.GetProperty("refresh_token").GetString());
+        Assert.Equal(HttpStatusCode.OK, await CallAsync(gateway, access));
+        Assert.Equal(HttpStatusCode.Unauthorized, await CallAsync(gateway, access, "docs"));
+        Assert.Single(await DevicesAsync(gateway, issued.Client.Id));
     }
 
     [Fact]

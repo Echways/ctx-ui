@@ -107,7 +107,7 @@ public static partial class ConnectServices
                     .Configure(options => options.CodeChallengeMethods.Remove(CodeChallengeMethods.Plain));
 
                 foreach (var descriptor in ClientMetadataHandler.Descriptors.Append(ResourceHandlers.Descriptor)
-                             .Append(TokenReuseHandler.Descriptor))
+                             .Append(TokenReuseHandler.Descriptor).Append(SubscriptionRefreshLifetime.Descriptor))
                     server.AddEventHandler(descriptor);
 
                 var aspNetCore = server.UseAspNetCore()

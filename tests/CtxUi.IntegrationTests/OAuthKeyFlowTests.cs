@@ -126,6 +126,33 @@ public class OAuthKeyFlowTests
     }
 
     [Fact]
+    public async Task Reopened_browser_reuses_the_sign_in_and_device()
+    {
+        var (server, gateway, issued) = await StartAsync();
+        await using var _s = server;
+        await using var _g = gateway;
+        using var first = await OAuthFlow.StartAsync(gateway, "echo");
+        await first.SignInWithKeyAsync(issued.Token);
+        await first.ApproveAsync();
+        await first.ExchangeAsync();
+        var cookies = new CookieContainer();
+        foreach (Cookie cookie in first.Cookies.GetAllCookies())
+        {
+            if (!cookie.Discard && cookie.Expires > DateTime.Now)
+                cookies.Add(cookie);
+        }
+
+        using var next = await OAuthFlow.StartAsync(gateway, "echo", cookies, clientId: first.ClientId);
+        await next.OpenAsync();
+
+        Assert.NotNull(next.Code);
+        var tokens = await next.ExchangeAsync();
+        using var call = await gateway.Http.SendAsync(OAuthFlow.Mcp("echo", tokens.Access));
+        Assert.Equal(HttpStatusCode.OK, call.StatusCode);
+        Assert.Single(await DevicesAsync(gateway, issued.Client.Id));
+    }
+
+    [Fact]
     public async Task Second_app_on_the_same_browser_skips_sign_in_and_is_the_same_device()
     {
         var (server, gateway, issued) = await StartAsync();

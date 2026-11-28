@@ -28,7 +28,8 @@ in the corner switches it.
 
 A browser that signs in is a **device**, remembered by a cookie for a year. A
 second app opened in the same browser is the same device and needs no new
-sign-in.
+sign-in. The browser sign-in lasts for 12 hours, including across browser
+restarts. The app can continue using its stored OAuth tokens after that.
 
 - A client may have a device limit (`--devices N`, the field in the client
   window, a default in the OAuth section). Past the limit the sign-in page

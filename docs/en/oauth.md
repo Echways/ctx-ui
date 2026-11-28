@@ -28,15 +28,19 @@ in the corner switches it.
 
 A browser that signs in is a **device**, remembered by a cookie for a year. A
 second app opened in the same browser is the same device and needs no new
-sign-in.
+sign-in. The browser sign-in lasts for 12 hours, including across browser
+restarts. The app can continue using its stored OAuth tokens after that.
 
 - A client may have a device limit (`--devices N`, the field in the client
   window, a default in the OAuth section). Past the limit the sign-in page
   lists the devices and lets the person replace one, unless the administrator
   turned that off (`ctx-ui oauth set --self-revoke off`).
-- A device that is not used for the idle period (30 days by default, 1–365,
-  `ctx-ui oauth set --idle-days N`) is disconnected. A refresh token lives as long as that period and is moved
-  forward each time it is used.
+- For a client with an access expiry date, the device stays connected throughout
+  the subscription, including renewals. MCP calls are blocked when access expires.
+  The idle period starts at access expiry or the device's last use, whichever is later.
+- For a client without an expiry date, the idle period (30 days by default, 1–365,
+  `ctx-ui oauth set --idle-days N`) starts at connection or the device's last use.
+  The refresh token lasts for the idle period and is renewed at each exchange.
 - Administrators disconnect devices in the panel (**Devices** in the client
   menu), with `ctx-ui client device-off` or through the API. The app is
   refused at its next call.

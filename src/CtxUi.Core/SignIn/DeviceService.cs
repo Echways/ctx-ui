@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using CtxUi.Core.Data;
 
@@ -45,7 +44,7 @@ public sealed class DeviceService(CtxUiDbContext db, TimeProvider clock)
     public async Task<bool> IsActiveAsync(Guid deviceId, CancellationToken ct = default)
     {
         var cutoff = await IdleCutoffAsync(ct);
-        return await db.Devices.AsNoTracking().Where(device => device.Id == deviceId).AnyAsync(IsActive(cutoff), ct);
+        return await ActiveDevices(db, cutoff).AnyAsync(device => device.Id == deviceId, ct);
     }
 
     public async Task<Device> GetAsync(Guid deviceId, CancellationToken ct = default)
@@ -73,8 +72,7 @@ public sealed class DeviceService(CtxUiDbContext db, TimeProvider clock)
     public async Task<Dictionary<Guid, int>> ActiveCountsAsync(CancellationToken ct = default)
     {
         var cutoff = await IdleCutoffAsync(ct);
-        return await db.Devices.AsNoTracking()
-            .Where(IsActive(cutoff))
+        return await ActiveDevices(db, cutoff)
             .GroupBy(device => device.ClientId)
             .Select(group => new { ClientId = group.Key, Count = group.Count() })
             .ToDictionaryAsync(row => row.ClientId, row => row.Count, ct);
@@ -131,14 +129,14 @@ public sealed class DeviceService(CtxUiDbContext db, TimeProvider clock)
 
     public async Task<int> RevokeIdleAsync(CancellationToken ct = default)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var cutoff = await IdleCutoffAsync(ct);
-        var idle = await db.Devices
-            .Where(device => device.RevokedAt == null && (device.LastUsedAt ?? device.CreatedAt) < cutoff)
-            .ToListAsync(ct);
+        var idle = await DevicesByRetention(db, cutoff, retained: false).ToListAsync(ct);
         foreach (var device in idle)
             Revoke(device, DeviceRevocation.Idle);
 
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return idle.Count;
     }
 
@@ -166,14 +164,22 @@ public sealed class DeviceService(CtxUiDbContext db, TimeProvider clock)
             .ToDictionaryAsync(row => row.Id, row => row.Name, ct);
     }
 
-    private static Expression<Func<Device, bool>> IsActive(DateTimeOffset cutoff)
+    internal static IQueryable<Device> ActiveDevices(CtxUiDbContext db, DateTimeOffset cutoff)
     {
-        return device => device.RevokedAt == null && (device.LastUsedAt ?? device.CreatedAt) >= cutoff;
+        return DevicesByRetention(db, cutoff, retained: true);
+    }
+
+    private static IQueryable<Device> DevicesByRetention(CtxUiDbContext db, DateTimeOffset cutoff, bool retained)
+    {
+        return db.Devices.Where(device => device.RevokedAt == null
+            && ((device.LastUsedAt ?? device.CreatedAt) >= cutoff
+                || db.Clients.Any(client => client.Id == device.ClientId && client.Enabled
+                    && client.ExpiresAt >= cutoff)) == retained);
     }
 
     private IQueryable<Device> ActiveOf(Guid clientId, DateTimeOffset cutoff)
     {
-        return db.Devices.Where(device => device.ClientId == clientId).Where(IsActive(cutoff));
+        return ActiveDevices(db, cutoff).Where(device => device.ClientId == clientId);
     }
 
     private async Task<DateTimeOffset> IdleCutoffAsync(CancellationToken ct)

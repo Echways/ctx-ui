@@ -1,10 +1,15 @@
 using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using OpenIddict.Abstractions;
+using OpenIddict.EntityFrameworkCore.Models;
 using CtxUi.Connect;
 using CtxUi.Core.Clients;
+using CtxUi.Core.Data;
 using CtxUi.Core.Inbounds;
 using CtxUi.Core.Routing;
 using CtxUi.Core.SignIn;
@@ -167,6 +172,114 @@ public class OAuthDeviceTests
     }
 
     [Fact]
+    public async Task Refresh_without_resource_keeps_the_original_inbound()
+    {
+        await using var upstream = await FakeUpstream.StartAsync();
+        await using var gateway = await OAuthHarness.StartAsync();
+        await gateway.AddInboundAsync("echo", upstream.McpUrl);
+        await gateway.AddInboundAsync("docs", upstream.McpUrl);
+        var issued = await gateway.AddClientAsync("Иванов", ["echo", "docs"]);
+        var (flow, _, refresh) = await ConnectAsync(gateway, issued.Token);
+        using var _ = flow;
+
+        using var response = await gateway.Http.PostAsync(flow.TokenEndpoint, new FormUrlEncodedContent(
+            new Dictionary<string, string>
+            {
+                ["grant_type"] = "refresh_token",
+                ["client_id"] = flow.ClientId,
+                ["refresh_token"] = refresh
+            }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var tokens = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var access = tokens.GetProperty("access_token").GetString()!;
+        Assert.NotEqual(refresh, tokens.GetProperty("refresh_token").GetString());
+        Assert.Equal(HttpStatusCode.OK, await CallAsync(gateway, access));
+        Assert.Equal(HttpStatusCode.Unauthorized, await CallAsync(gateway, access, "docs"));
+        Assert.Single(await DevicesAsync(gateway, issued.Client.Id));
+    }
+
+    [Fact]
+    public async Task Active_subscription_keeps_the_same_oauth_connection_after_long_inactivity()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        await using var upstream = await FakeUpstream.StartAsync();
+        await using var gateway =
+            await OAuthHarness.StartAsync(builder => builder.Services.AddSingleton<TimeProvider>(clock));
+        await gateway.AddInboundAsync("echo", upstream.McpUrl);
+        var issued = await gateway.AddClientAsync("Иванов", ["echo"], clock.GetUtcNow().AddDays(30));
+        var (flow, _, refresh) = await ConnectAsync(gateway, issued.Token);
+        using var _ = flow;
+        var device = Assert.Single(await DevicesAsync(gateway, issued.Client.Id));
+
+        clock.Advance(TimeSpan.FromDays(15));
+        await gateway.ArrangeAsync(services => services.GetRequiredService<ClientService>()
+            .UpdateAsync(issued.Client.Id, new ClientUpdate
+            {
+                ChangeExpiry = true,
+                ExpiresAt = clock.GetUtcNow().AddDays(180)
+            }));
+        clock.Advance(TimeSpan.FromDays(90));
+        await gateway.App.Services.GetRequiredService<DeviceJanitor>().SweepAsync(default);
+
+        Assert.Null((await DevicesAsync(gateway, issued.Client.Id)).Single().RevokedAt);
+        var answer = await flow.RefreshAsync(refresh);
+        Assert.Equal(HttpStatusCode.OK, answer.Status);
+        Assert.NotEqual(refresh, answer.Refresh);
+        Assert.Equal(HttpStatusCode.OK, await CallAsync(gateway, answer.Access!));
+        Assert.Equal(device.Id, (await DevicesAsync(gateway, issued.Client.Id)).Single().Id);
+
+        await gateway.ArrangeAsync(services => services.GetRequiredService<DeviceService>()
+            .RevokeAsync(issued.Client.Id, device.Id, DeviceRevocation.Admin));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await CallAsync(gateway, answer.Access!));
+        Assert.Equal("invalid_grant", (await flow.RefreshAsync(answer.Refresh!)).Error);
+    }
+
+    [Fact]
+    public async Task Upgrade_preserves_only_still_valid_refresh_tokens_for_subscriptions()
+    {
+        await using var gateway = await OAuthHarness.StartAsync();
+        await gateway.AddInboundAsync("echo", "https://mcp.example.org/mcp");
+        var expiresAt = DateTimeOffset.UtcNow.AddDays(30);
+        var paid = await gateway.AddClientAsync("Иванов", ["echo"], expiresAt);
+        var expired = await gateway.AddClientAsync("Петров", ["echo"], expiresAt);
+        var undated = await gateway.AddClientAsync("Сидоров", ["echo"]);
+        var (paidFlow, _, paidRefresh) = await ConnectAsync(gateway, paid.Token);
+        using var paidBrowser = paidFlow;
+        var (expiredFlow, _, expiredRefresh) = await ConnectAsync(gateway, expired.Token);
+        using var expiredBrowser = expiredFlow;
+        var (undatedFlow, _, _) = await ConnectAsync(gateway, undated.Token);
+        using var undatedBrowser = undatedFlow;
+
+        var oldExpiry = DateTime.UtcNow.AddHours(1);
+        var elapsedExpiry = DateTime.UtcNow.AddHours(-1);
+        var expiredSubject = expired.Client.Id.ToString();
+        await gateway.ChangeAsync(async services =>
+        {
+            var db = services.GetRequiredService<CtxUiDbContext>();
+            await db.Database.MigrateAsync("20261025224248_Metrics");
+            await db.Set<OpenIddictEntityFrameworkCoreToken>()
+                .Where(token => token.Type == OpenIddictConstants.TokenTypeIdentifiers.RefreshToken)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(token => token.ExpirationDate,
+                    token => token.Subject == expiredSubject ? elapsedExpiry : oldExpiry));
+            return true;
+        });
+
+        await gateway.RestartAsync();
+
+        var expirations = await gateway.ChangeAsync(services => services.GetRequiredService<CtxUiDbContext>()
+            .Set<OpenIddictEntityFrameworkCoreToken>()
+            .Where(token => token.Type == OpenIddictConstants.TokenTypeIdentifiers.RefreshToken)
+            .ToDictionaryAsync(token => token.Subject!, token => token.ExpirationDate));
+        Assert.Null(expirations[paid.Client.Id.ToString()]);
+        Assert.Equal(elapsedExpiry, expirations[expiredSubject]);
+        Assert.Equal(oldExpiry, expirations[undated.Client.Id.ToString()]);
+        Assert.Equal(HttpStatusCode.OK, (await paidFlow.RefreshAsync(paidRefresh)).Status);
+        Assert.Equal("invalid_grant", (await expiredFlow.RefreshAsync(expiredRefresh)).Error);
+    }
+
+    [Fact]
     public async Task Subscription_renewal_reuses_the_oauth_connection()
     {
         var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
@@ -178,6 +291,17 @@ public class OAuthDeviceTests
         var issued = await gateway.AddClientAsync("Иванов", ["echo"], expiresAt);
         var (flow, access, refresh) = await ConnectAsync(gateway, issued.Token);
         using var _ = flow;
+
+        var expiration = await gateway.ChangeAsync(async services =>
+        {
+            var tokens = services.GetRequiredService<IOpenIddictTokenManager>();
+            await foreach (var token in tokens.ListAsync())
+                if (await tokens.GetTypeAsync(token) == OpenIddictConstants.TokenTypeIdentifiers.RefreshToken)
+                    return await tokens.GetExpirationDateAsync(token);
+
+            throw new InvalidOperationException("Refresh token not issued");
+        });
+        Assert.Null(expiration);
 
         clock.Advance(TimeSpan.FromMinutes(5));
         using var blocked = await gateway.Http.SendAsync(GatewayHost.Post("/mcp/echo", access));
@@ -524,19 +648,22 @@ public class OAuthDeviceTests
         Assert.Equal("invalid_grant", (await flow.RefreshAsync(refresh)).Error);
     }
 
-    [Fact]
-    public async Task Janitor_revokes_idle_devices_and_their_authorizations()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(45)]
+    public async Task Janitor_revokes_idle_devices_and_their_authorizations(int? subscriptionDays)
     {
         var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
         await using var gateway =
             await OAuthHarness.StartAsync(builder => builder.Services.AddSingleton<TimeProvider>(clock));
         await gateway.AddInboundAsync("echo", "https://mcp.example.org/mcp");
-        var issued = await gateway.AddClientAsync("Иванов", ["echo"]);
+        var expiresAt = subscriptionDays is { } days ? clock.GetUtcNow().AddDays(days) : (DateTimeOffset?)null;
+        var issued = await gateway.AddClientAsync("Иванов", ["echo"], expiresAt);
         var (flow, _, _) = await ConnectAsync(gateway, issued.Token);
         using var _ = flow;
         var device = Assert.Single(await DevicesAsync(gateway, issued.Client.Id));
 
-        clock.Advance(TimeSpan.FromDays(31));
+        clock.Advance(TimeSpan.FromDays((subscriptionDays ?? 0) + 31));
         await gateway.App.Services.GetRequiredService<DeviceJanitor>().SweepAsync(default);
 
         Assert.Equal(DeviceRevocation.Idle, Assert.Single(await DevicesAsync(gateway, issued.Client.Id)).RevokedReason);

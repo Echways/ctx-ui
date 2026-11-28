@@ -54,8 +54,7 @@ public sealed partial class RoutingSnapshotLoader(
 
         var settings = await db.SignInSettings.AsNoTracking().SingleAsync(ct);
         var cutoff = clock.GetUtcNow().AddDays(-settings.IdleDays);
-        var devices = await db.Devices.AsNoTracking()
-            .Where(device => device.RevokedAt == null && (device.LastUsedAt ?? device.CreatedAt) >= cutoff)
+        var devices = await DeviceService.ActiveDevices(db, cutoff)
             .Select(device => KeyValuePair.Create(device.Id, device.ClientId))
             .ToListAsync(ct);
 

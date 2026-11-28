@@ -42,7 +42,8 @@ public static class ConnectSession
         var identity = new ClaimsIdentity(
             [new Claim(Claims.Subject, clientId.ToString()), new Claim(ConnectClaims.SignedInWith, signedInWith)],
             Scheme);
-        return http.SignInAsync(Scheme, new ClaimsPrincipal(identity));
+        return http.SignInAsync(Scheme, new ClaimsPrincipal(identity),
+            new AuthenticationProperties { IsPersistent = true });
     }
 
     public static async Task<(Guid ClientId, string SignedInWith)?> ReadAsync(HttpContext http)

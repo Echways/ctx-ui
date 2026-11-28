@@ -61,9 +61,10 @@ public sealed partial class DeviceJanitor(
                                     authorization.Status == Statuses.Valid)
             .Select(authorization => new { Id = authorization.Id!, Subject = authorization.Subject! })
             .ToListAsync(ct);
-        var liveClients = await db.Clients.AsNoTracking().Select(client => client.Id.ToString()).ToHashSetAsync(ct);
+        var liveClients = await db.Clients.AsNoTracking().Select(client => client.Id).ToHashSetAsync(ct);
         foreach (var authorization in valid.Where(authorization =>
-                     ofRevokedDevices.Contains(authorization.Id) || !liveClients.Contains(authorization.Subject)))
+                     ofRevokedDevices.Contains(authorization.Id) || !Guid.TryParse(authorization.Subject, out var clientId)
+                     || !liveClients.Contains(clientId)))
             await RevokeAsync(authorizations, authorization.Id, ct);
 
         var pruned = await devices.PruneAsync(now - RevokedRetention, ct);

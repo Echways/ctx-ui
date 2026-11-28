@@ -45,7 +45,10 @@ public static class TokenEndpoint
             return Invalid();
 
         var current = snapshot.Current;
-        if (ResourceHandlers.Match(current, request) is not { } resource)
+        var resources = ResourceHandlers.UsesGrantedResource(request)
+            ? presented.GetResources()
+            : request.GetResources();
+        if (ResourceHandlers.Match(current, resources) is not { } resource)
             return ConnectResults.Refuse(Errors.InvalidTarget, ResourceHandlers.Refusal);
 
         var client = current.ClientById(clientId);

@@ -1010,4 +1010,13 @@ Paste the issuer address, the client ID and the secret here.</value>
   <data name="HarnessOverrideUrl" xml:space="preserve"><value>Custom public URL</value></data>
   <data name="HarnessInheritHelp" xml:space="preserve"><value>Leave blank to inherit the global public URL.</value></data>
   <data name="PublicUrlsSaved" xml:space="preserve"><value>Public URL settings saved.</value></data>
+  <data name="HarnessFilters" xml:space="preserve"><value>Profile filters</value></data>
+  <data name="HarnessSearch" xml:space="preserve"><value>Name, ID or address</value></data>
+  <data name="HarnessAllStates" xml:space="preserve"><value>Any state</value></data>
+  <data name="HarnessUrlSource" xml:space="preserve"><value>Address source</value></data>
+  <data name="HarnessAllUrlSources" xml:space="preserve"><value>Any source</value></data>
+  <data name="HarnessGlobalUrl" xml:space="preserve"><value>Global address</value></data>
+  <data name="HarnessCustomUrl" xml:space="preserve"><value>Custom address</value></data>
+  <data name="HarnessClearFilters" xml:space="preserve"><value>Clear filters</value></data>
+  <data name="HarnessNotFound" xml:space="preserve"><value>No matching profiles</value></data>
 </root>

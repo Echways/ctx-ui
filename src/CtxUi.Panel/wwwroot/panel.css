@@ -374,10 +374,129 @@ svg.hz:focus-visible {
 
 .harness-profile {
     display: grid;
-    justify-items: start;
     min-width: 0;
     gap: 8px;
-    padding: 14px 18px;
+    padding: 16px clamp(14px, 3vw, 22px);
+}
+
+.harness-heading, .harness-controls, .harness-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 16px;
+}
+
+.harness-heading {
+    justify-content: space-between;
+    row-gap: 10px;
+}
+
+.harness-heading h2 {
+    margin: 0;
+}
+
+.harness-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.harness-title h3 {
+    font: 600 15px/24px var(--sans);
+}
+
+.harness-meta, .harness-state {
+    font: 400 13px/20px var(--sans);
+    color: var(--mist);
+}
+
+.harness-meta code {
+    font: 400 11px/20px var(--mono);
+}
+
+.harness-state i {
+    margin: 0;
+    background: var(--mist);
+}
+
+.harness-state.on i {
+    background: var(--glow);
+}
+
+.harness-profile .cl {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 16px;
+    padding-block: 8px;
+    background-image: none;
+}
+
+.harness-profile .cl .lbl {
+    grid-column: 1 / -1;
+}
+
+.harness-profile .cl output {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    font: 400 12px/21px var(--mono);
+}
+
+.harness-form {
+    gap: 18px;
+}
+
+.cl + .harness-form {
+    border-top: 1px solid var(--rule);
+    padding-top: 14px;
+}
+
+.harness-fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 24px;
+}
+
+.harness-fields > .mud-input-control:not(.mud-input-control-boolean-input) {
+    flex: 1 1 200px;
+}
+
+.harness-form .form-actions {
+    gap: 8px 12px;
+}
+
+.harness-reset {
+    margin-inline-end: auto;
+}
+
+.harness-filters {
+    gap: 12px 20px;
+}
+
+.harness-filters .search {
+    flex: 1.3 1 200px;
+}
+
+.harness-filter {
+    flex: 1 1 155px;
+    min-width: 0;
+}
+
+@media (max-width: 599.98px) {
+    .harness-filters .search {
+        flex-basis: 100%;
+    }
+
+    .harness-profile .cl .lbl {
+        grid-column: 1;
+    }
+
+    .harness-profile .cl button {
+        grid-area: 1 / 2;
+    }
+
+    .harness-profile .cl output {
+        grid-area: 2 / 1 / auto / -1;
+    }
 }
 
 .provider summary {

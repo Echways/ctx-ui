@@ -1010,4 +1010,13 @@
   <data name="HarnessOverrideUrl" xml:space="preserve"><value>Собственный публичный адрес</value></data>
   <data name="HarnessInheritHelp" xml:space="preserve"><value>Оставьте поле пустым, чтобы использовать глобальный адрес.</value></data>
   <data name="PublicUrlsSaved" xml:space="preserve"><value>Настройки публичных адресов сохранены.</value></data>
+  <data name="HarnessFilters" xml:space="preserve"><value>Фильтры профилей</value></data>
+  <data name="HarnessSearch" xml:space="preserve"><value>Имя, ID или адрес</value></data>
+  <data name="HarnessAllStates" xml:space="preserve"><value>Любое состояние</value></data>
+  <data name="HarnessUrlSource" xml:space="preserve"><value>Источник адреса</value></data>
+  <data name="HarnessAllUrlSources" xml:space="preserve"><value>Любой источник</value></data>
+  <data name="HarnessGlobalUrl" xml:space="preserve"><value>Глобальный адрес</value></data>
+  <data name="HarnessCustomUrl" xml:space="preserve"><value>Собственный адрес</value></data>
+  <data name="HarnessClearFilters" xml:space="preserve"><value>Сбросить фильтры</value></data>
+  <data name="HarnessNotFound" xml:space="preserve"><value>Профили не найдены</value></data>
 </root>

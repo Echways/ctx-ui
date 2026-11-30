@@ -1,7 +1,9 @@
 using System.Net;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using CtxUi.Core.Clients;
+using CtxUi.Core.Settings;
 using static Microsoft.Playwright.Assertions;
 
 namespace CtxUi.IntegrationTests;
@@ -104,6 +106,84 @@ public class PanelConnectionTests
             .ToHaveTextAsync($"{tunnel}/k/{issued.Token}/mcp/docs");
         await Expect(Message(page)).ToContainTextAsync(tunnel + "/mcp/docs");
         await Expect(Message(page)).Not.ToContainTextAsync(changed);
+    }
+
+    [Fact]
+    public async Task Public_URL_profiles_can_be_found_by_name_identifier_and_address_with_combined_filters()
+    {
+        await using var gateway = await StartAsync();
+        await gateway.ArrangeAsync(services => services.GetRequiredService<PublicEndpointSettings>()
+            .SaveProfileAsync(new HarnessProfile("chatgpt-web", "ChatGPT Web", false, "https://tunnel.example.org")));
+        await using var session = await PanelSession.SignInAsync(gateway);
+        var page = session.Page;
+        await page.GetByRole(AriaRole.Navigation)
+            .GetByRole(AriaRole.Link, new() { Name = "Публичные адреса" }).ClickAsync();
+
+        var profiles = page.GetByRole(AriaRole.Region, new() { Name = "Профили подключения" });
+        var search = profiles.GetByRole(AriaRole.Searchbox);
+        var chatGpt = profiles.GetByRole(AriaRole.Heading, new() { Name = "ChatGPT Web" });
+        var claude = profiles.GetByRole(AriaRole.Heading, new() { Name = "Claude" });
+        foreach (var query in new[] { "chatgpt web", "chatgpt-web", " TUNNEL.EXAMPLE.ORG " })
+        {
+            await search.FillAsync(query);
+            await Expect(chatGpt).ToBeVisibleAsync();
+            await Expect(claude).ToHaveCountAsync(0);
+        }
+
+        await search.FillAsync("");
+        await Expect(claude).ToBeVisibleAsync();
+        await profiles.GetByRole(AriaRole.Combobox, new() { Name = "Источник адреса" }).ClickAsync();
+        await page.GetByRole(AriaRole.Option, new() { Name = "Собственный адрес", Exact = true }).ClickAsync();
+        await Expect(claude).ToHaveCountAsync(0);
+        await profiles.GetByRole(AriaRole.Combobox, new() { Name = "Состояние" }).ClickAsync();
+        await page.GetByRole(AriaRole.Option, new() { Name = "Включён", Exact = true }).ClickAsync();
+        await Expect(profiles.GetByText("Профили не найдены")).ToBeVisibleAsync();
+
+        await profiles.GetByRole(AriaRole.Combobox, new() { Name = "Состояние" }).ClickAsync();
+        await page.GetByRole(AriaRole.Option, new() { Name = "Отключён", Exact = true }).ClickAsync();
+        await Expect(chatGpt).ToBeVisibleAsync();
+        await Expect(claude).ToHaveCountAsync(0);
+
+        var profile = profiles.GetByRole(AriaRole.Region, new() { Name = "ChatGPT Web" });
+        await profile.GetByRole(AriaRole.Button, new() { Name = "Изменить" }).ClickAsync();
+        var name = profile.GetByRole(AriaRole.Textbox, new() { Name = "Имя", Exact = true });
+        await name.FillAsync("Черновик");
+        await search.FillAsync("Cursor");
+        await Expect(name).ToHaveValueAsync("Черновик");
+        await profile.GetByRole(AriaRole.Button, new() { Name = "Отмена" }).ClickAsync();
+        await Expect(profiles.GetByText("Профили не найдены")).ToBeVisibleAsync();
+
+        await search.FillAsync("chatgpt");
+        await profiles.GetByRole(AriaRole.Button, new() { Name = "Сбросить фильтры" }).ClickAsync();
+        await Expect(search).ToHaveValueAsync("");
+        await Expect(chatGpt).ToBeVisibleAsync();
+        await Expect(claude).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    public async Task Public_URL_profile_editor_fits_a_narrow_screen_with_a_long_address()
+    {
+        await using var gateway = await StartAsync();
+        var url = $"https://{new string('a', 63)}.example.org";
+        await gateway.ArrangeAsync(services => services.GetRequiredService<PublicEndpointSettings>()
+            .SaveProfileAsync(new HarnessProfile("chatgpt-web", "ChatGPT Web", true, url)));
+        await using var session = await PanelSession.SignInAsync(gateway);
+        var page = session.Page;
+        await page.GetByRole(AriaRole.Navigation)
+            .GetByRole(AriaRole.Link, new() { Name = "Публичные адреса" }).ClickAsync();
+        await page.SetViewportSizeAsync(390, 844);
+        var profiles = page.GetByRole(AriaRole.Region, new() { Name = "Профили подключения" });
+        var profile = profiles.GetByRole(AriaRole.Region, new() { Name = "ChatGPT Web" });
+        await profile.GetByRole(AriaRole.Button, new() { Name = "Изменить" }).ClickAsync();
+        await profile.ScrollIntoViewIfNeededAsync();
+
+        await Expect(profile.Locator("output")).ToHaveTextAsync(url);
+        await Expect(profile.GetByRole(AriaRole.Textbox, new() { Name = "Собственный публичный адрес" })).ToHaveValueAsync(url);
+        await Expect(profile.GetByRole(AriaRole.Button, new() { Name = "Сохранить" })).ToBeInViewportAsync();
+        Assert.True(await profiles.EvaluateAsync<bool>("section => section.scrollWidth <= section.clientWidth"));
+
+        await profile.GetByRole(AriaRole.Button, new() { Name = "Восстановить глобальный адрес" }).ClickAsync();
+        await Expect(profile.Locator("output")).ToHaveTextAsync(PublicUrl);
     }
 
     [Fact]

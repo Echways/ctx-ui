@@ -21,7 +21,7 @@
     <Actions>
         @if (_secret is null)
         {
-            <button type="button" class="link" @onclick="() => MudDialog.Cancel()">@PanelText.Cancel</button>
+            <button type="button" class="btn-quiet" @onclick="() => MudDialog.Cancel()">@PanelText.Cancel</button>
             <button type="button" class="btn-k pigment" @onclick="IssueAsync">@PanelText.IssueKey</button>
         }
     </Actions>

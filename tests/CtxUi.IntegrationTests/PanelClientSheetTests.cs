@@ -7,6 +7,22 @@ namespace CtxUi.IntegrationTests;
 public class PanelClientSheetTests
 {
     [Fact]
+    public async Task Client_name_opens_the_edit_sheet_with_the_keyboard()
+    {
+        await using var gateway = await GatewayHost.StartAsync();
+        await gateway.AddInboundAsync("echo", "https://echo.example.org/mcp");
+        await gateway.AddClientAsync("Иванов", ["echo"]);
+        await using var session = await PanelSession.SignInAsync(gateway);
+        var page = await OpenClientsAsync(session);
+
+        var name = page.GetByRole(AriaRole.Button, new() { Name = "Иванов", Exact = true });
+        await name.PressAsync("Enter");
+
+        await Expect(Dialog(page)).ToBeVisibleAsync();
+        await Expect(Field(page, "Имя")).ToHaveValueAsync("Иванов");
+    }
+
+    [Fact]
     public async Task Sheet_closes_with_the_close_word_and_with_escape()
     {
         await using var gateway = await GatewayHost.StartAsync();

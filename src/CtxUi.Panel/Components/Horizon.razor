@@ -72,7 +72,8 @@
     <div class="hz-axis" aria-hidden="true">
         @foreach (var tick in Ticks)
         {
-            <span style="left: @Percent(tick)">@Scale.Tick(Slots[tick].Start)</span>
+            <span class="@(tick >= Slots.Count * 0.9 ? "last-tick" : tick >= Slots.Count * 0.78 ? "near-end" : null)"
+                  style="left: @Percent(tick)">@Scale.Tick(Slots[tick].Start)</span>
         }
         <span class="now-label">@PanelText.Now</span>
     </div>

@@ -1002,8 +1002,6 @@ Paste the issuer address, the client ID and the secret here.</value>
   <data name="HarnessProfiles" xml:space="preserve"><value>Harness profiles</value></data>
   <data name="HarnessEnabled" xml:space="preserve"><value>Enabled</value></data>
   <data name="HarnessDisabled" xml:space="preserve"><value>Disabled</value></data>
-  <data name="HarnessInherits" xml:space="preserve"><value>Inherits the global URL</value></data>
-  <data name="HarnessOverrides" xml:space="preserve"><value>Uses a custom URL</value></data>
   <data name="HarnessReset" xml:space="preserve"><value>Reset to global URL</value></data>
   <data name="HarnessAdd" xml:space="preserve"><value>Add harness</value></data>
   <data name="HarnessId" xml:space="preserve"><value>Profile ID</value></data>

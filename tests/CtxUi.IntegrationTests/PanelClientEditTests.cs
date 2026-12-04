@@ -77,30 +77,42 @@ public class PanelClientEditTests
     [Fact]
     public async Task Expired_client_can_be_edited_without_touching_the_date_and_revived_by_clearing_it()
     {
+        var expiredAt = new DateTimeOffset(2020, 2, 3, 12, 0, 0, TimeSpan.Zero);
         await using var gateway = await GatewayHost.StartAsync();
         await gateway.AddInboundAsync("echo", "https://echo.example.org/mcp");
         await gateway.AddClientAsync("Иванов", ["echo"]);
         await gateway.ArrangeAsync(async services =>
         {
             var db = services.GetRequiredService<CtxUiDbContext>();
-            (await db.Clients.SingleAsync()).ExpiresAt = new DateTimeOffset(2020, 2, 3, 0, 0, 0, TimeSpan.Zero);
+            (await db.Clients.SingleAsync()).ExpiresAt = expiredAt;
             return await db.SaveChangesAsync();
         });
         await using var session = await PanelSession.SignInAsync(gateway);
         var page = await OpenClientsAsync(session);
 
+        var expiry = Dialog(page).GetByLabel("Срок действия");
+        var rate = Dialog(page).GetByLabel("Запросов в минуту");
+
         await RowMenu.ChooseAsync(Row(page, "Иванов"), "Изменить");
-        await Dialog(page).GetByLabel("Запросов в минуту").FillAsync("10");
+        await Expect(expiry).ToHaveValueAsync("2020-02-03");
+        await rate.FillAsync("10");
+        await rate.BlurAsync();
         await SaveAsync(page);
         await Expect(Dialog(page)).ToHaveCountAsync(0);
         await Expect(Row(page, "Иванов")).ToContainTextAsync("истёк");
-        Assert.Equal(10, (await StoredAsync(gateway, "Иванов")).RatePerMinute);
+        var edited = await StoredAsync(gateway, "Иванов");
+        Assert.Equal(10, edited.RatePerMinute);
+        Assert.Equal(expiredAt, edited.ExpiresAt);
 
         await RowMenu.ChooseAsync(Row(page, "Иванов"), "Изменить");
-        await Dialog(page).GetByLabel("Срок действия").FillAsync("");
+        await Expect(expiry).ToHaveValueAsync("2020-02-03");
+        await expiry.FillAsync("");
+        await expiry.BlurAsync();
         await SaveAsync(page);
+        await Expect(Dialog(page)).ToHaveCountAsync(0);
         await Expect(Row(page, "Иванов")).ToContainTextAsync("активен");
         await Expect(Row(page, "Иванов")).ToContainTextAsync("бессрочно");
+        Assert.Null((await StoredAsync(gateway, "Иванов")).ExpiresAt);
     }
 
     [Fact]

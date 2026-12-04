@@ -22,17 +22,16 @@
         }
         else
         {
-            @if (_mode.ShowsToken)
-            {
-                <KeyField Label="@PanelText.Token" Value="@_token" CopyLabel="@PanelText.CopyToken" Born="Fresh"/>
-            }
-
             <MudSelect T="string" Label="@PanelText.Harness" Value="@_harness" ValueChanged="SelectHarness">
                 @foreach (var profile in _endpoints.Profiles.Where(profile => profile.Enabled))
                 {
                     <MudSelectItem T="string" Value="@profile.Id">@profile.Name</MudSelectItem>
                 }
             </MudSelect>
+            @if (_mode.ShowsToken)
+            {
+                <KeyField Label="@PanelText.Token" Value="@_token" CopyLabel="@PanelText.CopyToken" Born="Fresh"/>
+            }
             <div class="slugs">
                 @foreach (var slug in ConnectionText.Slugs(_client, enabledOnly: true))
                 {

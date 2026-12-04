@@ -57,7 +57,10 @@ else
             <MudTh><span class="sr">@PanelText.Actions</span></MudTh>
         </HeaderContent>
         <RowTemplate>
-            <MudTd><code>/mcp/@context.Inbound.Slug</code></MudTd>
+            <MudTd Class="name">
+                <button type="button" class="row-open" @onclick="() => EditAsync(context.Inbound)"
+                        @onclick:stopPropagation="true"><code>/mcp/@context.Inbound.Slug</code></button>
+            </MudTd>
             <MudTd DataLabel="@PanelText.Title">@context.Inbound.Name</MudTd>
             <MudTd DataLabel="@PanelText.McpServer"><code
                     title="@context.Inbound.Url">@Words.Middle(context.Inbound.Url ?? "", 44)</code></MudTd>
@@ -71,7 +74,7 @@ else
             </MudTd>
             <MudTd Class="acts">
                 <span class="acts-in" @onclick:stopPropagation="true">
-                    <button type="button" class="link"
+                    <button type="button" class="btn-quiet row-action"
                             @onclick="() => EditAsync(context.Inbound)">@PanelText.Edit</button>
                     <MudMenu Label="⋯" AriaLabel="@string.Format(PanelText.MoreActions, context.Inbound.Slug)"
                              Class="more"

@@ -1002,8 +1002,6 @@
   <data name="HarnessProfiles" xml:space="preserve"><value>Профили подключения</value></data>
   <data name="HarnessEnabled" xml:space="preserve"><value>Включён</value></data>
   <data name="HarnessDisabled" xml:space="preserve"><value>Отключён</value></data>
-  <data name="HarnessInherits" xml:space="preserve"><value>Наследует глобальный адрес</value></data>
-  <data name="HarnessOverrides" xml:space="preserve"><value>Использует собственный адрес</value></data>
   <data name="HarnessReset" xml:space="preserve"><value>Восстановить глобальный адрес</value></data>
   <data name="HarnessAdd" xml:space="preserve"><value>Добавить профиль</value></data>
   <data name="HarnessId" xml:space="preserve"><value>Идентификатор профиля</value></data>

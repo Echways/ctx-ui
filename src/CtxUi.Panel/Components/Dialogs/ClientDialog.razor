@@ -69,7 +69,7 @@
         }
     </ChildContent>
     <Actions>
-        <button type="button" class="link" @onclick="() => MudDialog.Cancel()">@PanelText.Cancel</button>
+        <button type="button" class="btn-quiet" @onclick="() => MudDialog.Cancel()">@PanelText.Cancel</button>
         <button type="button" class="btn-k pigment" disabled="@(_inbounds is not { Count: > 0 })" @onclick="SaveAsync">
             @(Id is null ? PanelText.AddClient : PanelText.Save)
         </button>

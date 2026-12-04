@@ -21,7 +21,7 @@
 }
 else
 {
-    <div class="@(_grow ? "arrive" : "")">
+    <div class="overview @(_grow ? "arrive" : null)">
         <Horizon Slots="_overview.Quarters" Grow="_grow"/>
 
         @if (_overview.Inbounds.Count == 0)
@@ -33,7 +33,7 @@ else
         }
         else
         {
-            <div class="figs">
+            <div class="figs @(_overview.Calls == 0 ? "compact" : null)">
                 <Figure Value="_overview.Calls" First="@Words.Count(PanelText.FigureCalls, _overview.Calls)"
                         Second="@string.Format(PanelText.FigureTools, Words.Number(_overview.ToolCalls))"/>
                 <Figure Value="_overview.ActiveClients"

@@ -47,7 +47,7 @@ else
             <MudTh><span class="sr">@PanelText.Actions</span></MudTh>
         </HeaderContent>
         <RowTemplate>
-            <MudTd>@context.Name</MudTd>
+            <MudTd Class="name">@context.Name</MudTd>
             <MudTd DataLabel="@PanelText.Key"><code>@(context.SecretPrefix)…</code></MudTd>
             <MudTd DataLabel="@PanelText.IssuedColumn">@Viewer.Day(context.CreatedAt)</MudTd>
             <MudTd Class="acts">

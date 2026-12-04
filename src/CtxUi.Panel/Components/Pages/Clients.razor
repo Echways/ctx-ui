@@ -50,7 +50,7 @@ else if (!string.IsNullOrWhiteSpace(_search))
     {
         <div class="empty">
             <p>@string.Format(PanelText.ClientsNotFound, search)</p>
-            <button type="button" class="link" @onclick="() => _search = null">@PanelText.ClearSearch</button>
+            <button type="button" class="btn-quiet" @onclick="() => _search = null">@PanelText.ClearSearch</button>
         </div>
     }
 }
@@ -110,7 +110,10 @@ else
                 <MudTh><span class="sr">@PanelText.Actions</span></MudTh>
             </HeaderContent>
             <RowTemplate Context="client">
-                <MudTd Class="name">@client.Name</MudTd>
+                <MudTd Class="name">
+                    <button type="button" class="row-open" @onclick="() => EditAsync(client)"
+                            @onclick:stopPropagation="true">@client.Name</button>
+                </MudTd>
                 <MudTd DataLabel="@PanelText.State">
                     <Status Value="ClientState.Of(client, _loadedAt)"/>
                 </MudTd>
@@ -141,7 +144,7 @@ else
                 </MudTd>
                 <MudTd Class="acts">
                     <span class="acts-in" @onclick:stopPropagation="true">
-                        <button type="button" class="link"
+                        <button type="button" class="btn-quiet row-action"
                                 @onclick="() => ConnectAsync(client)">@PanelText.Connection</button>
                         <MudMenu Label="⋯" AriaLabel="@string.Format(PanelText.MoreActions, client.Name)" Class="more"
                                  AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">

@@ -32,7 +32,7 @@ else
 {
     @if (report.Filter != MetricsFilter.All)
     {
-        <nav class="crumbs" aria-label="@PanelText.MetricsFilter">
+        <nav class="crumbs metrics-scope" aria-label="@PanelText.MetricsFilter">
             <a class="crumb" href="@MetricsAddress.Of(MetricsFilter.All, report.Period.Days)">@PanelText.AllCalls</a>
             @if (report.Filter.ClientId is not null)
             {

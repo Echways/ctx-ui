@@ -17,12 +17,14 @@ else
         <section class="group" aria-labelledby="global-public-url">
             <h2 id="global-public-url">@PanelText.GlobalPublicUrl</h2>
             <p class="hint">@PanelText.GlobalPublicUrlHelp</p>
-            <CopyLine Label="@PanelText.EffectivePublicUrl" Value="@_endpoints.GlobalUrl"
-                      CopyLabel="@PanelText.CopyEffectivePublicUrl"/>
-            <CopyLine Label="@PanelText.OAuthIssuer" Value="@Options.Value.Issuer"
-                      CopyLabel="@PanelText.CopyOAuthIssuer"/>
-            <MudTextField T="string" @bind-Value="_globalUrl" Label="@PanelText.GlobalPublicUrl" Disabled="_saving"/>
-            <div class="actions">
+            <div class="address-values">
+                <CopyLine Label="@PanelText.EffectivePublicUrl" Value="@_endpoints.GlobalUrl"
+                          CopyLabel="@PanelText.CopyEffectivePublicUrl"/>
+                <CopyLine Label="@PanelText.OAuthIssuer" Value="@Options.Value.Issuer"
+                          CopyLabel="@PanelText.CopyOAuthIssuer"/>
+            </div>
+            <div class="address-form">
+                <MudTextField T="string" @bind-Value="_globalUrl" Label="@PanelText.GlobalPublicUrl" Disabled="_saving"/>
                 <button type="button" class="btn-k pigment" disabled="@_saving"
                         @onclick="SaveGlobalAsync">@PanelText.Save</button>
             </div>
@@ -80,10 +82,7 @@ else
                             <div class="harness-heading">
                                 <div class="harness-title">
                                     <h3 id="harness-@profile.Id">@profile.Name</h3>
-                                    <div class="harness-meta">
-                                        <code>@profile.Id</code>
-                                        <span>@(profile.PublicUrl is null ? PanelText.HarnessInherits : PanelText.HarnessOverrides)</span>
-                                    </div>
+                                    <code class="harness-id">@profile.Id</code>
                                 </div>
                                 <div class="harness-controls">
                                     <span class="st harness-state @(profile.Enabled ? "on" : "")">
@@ -96,8 +95,8 @@ else
                                     }
                                 </div>
                             </div>
-                            <CopyLine Label="@PanelText.EffectivePublicUrl" Value="@_endpoints.EffectiveUrl(profile)"
-                                      CopyLabel="@PanelText.CopyEffectivePublicUrl"/>
+                            <CopyLine Label="@(profile.PublicUrl is null ? PanelText.HarnessGlobalUrl : PanelText.HarnessCustomUrl)"
+                                      Value="@_endpoints.EffectiveUrl(profile)" CopyLabel="@PanelText.CopyEffectivePublicUrl"/>
                             @if (_editing == profile.Id)
                             {
                                 @ProfileFields(false, profile.PublicUrl is not null)

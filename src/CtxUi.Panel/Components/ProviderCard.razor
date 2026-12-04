@@ -5,23 +5,27 @@
 <details class="provider" open="@(Stored is not null)">
     <summary>
         <span class="provider-name">@Name</span>
-        <span
-            class="provider-state">@(Stored is null ? PanelText.ProviderNotConfigured : PanelText.ProviderConfigured)</span>
+        <span class="st provider-state @(Stored?.Enabled == true ? "on" : null)">
+            <i aria-hidden="true"></i>@(Stored is null ? PanelText.ProviderNotConfigured
+                : Stored.Enabled ? PanelText.ProviderConfigured : PanelText.StateOff)
+        </span>
     </summary>
     <div class="provider-body" role="group" aria-label="@Name">
-        <ol class="steps">
-            @foreach (var step in Steps)
+        <div class="provider-instructions">
+            <ol class="steps">
+                @foreach (var step in Steps)
+                {
+                    <li>@step</li>
+                }
+            </ol>
+            <CopyLine Label="@PanelText.ReturnAddress" Value="@CallbackUrl"
+                      CopyLabel="@string.Format(PanelText.CopyReturnAddress, Name)"/>
+            @if (Info.ConsoleUrl.Length > 0)
             {
-                <li>@step</li>
+                <a class="link" href="@Info.ConsoleUrl" target="_blank"
+                   rel="noopener noreferrer">@string.Format(PanelText.OpenConsole, Info.Title)</a>
             }
-        </ol>
-        <CopyLine Label="@PanelText.ReturnAddress" Value="@CallbackUrl"
-                  CopyLabel="@string.Format(PanelText.CopyReturnAddress, Name)"/>
-        @if (Info.ConsoleUrl.Length > 0)
-        {
-            <a class="link" href="@Info.ConsoleUrl" target="_blank"
-               rel="noopener noreferrer">@string.Format(PanelText.OpenConsole, Info.Title)</a>
-        }
+        </div>
         <MudTextField @bind-Value="_clientId" Label="@PanelText.ProviderClientId" Immediate="true"/>
         <MudTextField @bind-Value="_secret" Label="@PanelText.ProviderSecret" Immediate="true"
                       InputType="InputType.Password"

@@ -39,7 +39,7 @@ else if (_lines.Count == 0)
 }
 else
 {
-    <MudTable Items="_lines" Elevation="0" Class="tbl dense" GroupBy="ByDay">
+    <MudTable Items="_lines" Elevation="0" Class="tbl dense journal-table" GroupBy="ByDay">
         <HeaderContent>
             <MudTh>@PanelText.TimeColumn</MudTh>
             <MudTh>@PanelText.Client</MudTh>
@@ -65,7 +65,7 @@ else
                 @UsageOutcomes.Text(context.Outcome)
                 @if (context.Outcome is UsageOutcome.UpstreamFailed or UsageOutcome.UpstreamRejected && context.Status > 0)
                 {
-                    @(" ")<span class="note">HTTP @context.Status</span>
+                    @(" ")<span class="journal-http">HTTP @context.Status</span>
                 }
             </MudTd>
             <MudTd

@@ -33,6 +33,64 @@ public class PanelShellTests
             .ToHaveAttributeAsync("aria-current", "page");
     }
 
+    [Theory]
+    [InlineData(841)]
+    [InlineData(1280)]
+    public async Task Desktop_navigation_centers_its_markers_on_the_rail_and_keeps_highlights_clear(int width)
+    {
+        await using var gateway = await GatewayHost.StartAsync();
+        await using var session = await PanelSession.SignInAsync(gateway);
+        var page = session.Page;
+        await page.SetViewportSizeAsync(width, 900);
+        await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
+
+        var navigation = page.GetByRole(AriaRole.Navigation);
+        var current = navigation.GetByRole(AriaRole.Link, new() { Name = "Журнал" });
+        var hovered = navigation.GetByRole(AriaRole.Link, new() { Name = "Клиенты" });
+        await current.ClickAsync();
+        await Expect(current).ToHaveAttributeAsync("aria-current", "page");
+        await hovered.HoverAsync();
+
+        await page.WaitForFunctionAsync("""
+            () => {
+                const active = document.querySelector('.nav a[aria-current="page"]');
+                const marker = document.querySelector('.nav .mark.placed');
+                if (!active || !marker)
+                    return false;
+                const link = active.getBoundingClientRect();
+                const square = marker.getBoundingClientRect();
+                return Math.abs(square.y + square.height / 2 - link.y - link.height / 2) <= 0.1;
+            }
+            """, null, new() { Timeout = 2_000 });
+
+        var railCenter = await page.GetByRole(AriaRole.Main).EvaluateAsync<double>("""
+            main => {
+                const rail = getComputedStyle(main, '::before');
+                return main.getBoundingClientRect().left + parseFloat(rail.left) + parseFloat(rail.width) / 2;
+            }
+            """);
+        var marker = (await navigation.Locator(".mark.placed").BoundingBoxAsync())!;
+        Assert.Equal(railCenter, marker.X + marker.Width / 2, 1);
+        var inactiveCenter = await hovered.EvaluateAsync<double>("""
+            link => {
+                const square = getComputedStyle(link, '::before');
+                const transform = new DOMMatrixReadOnly(square.transform);
+                return link.getBoundingClientRect().left + parseFloat(square.left) +
+                    transform.m41 + parseFloat(square.width) / 2;
+            }
+            """);
+        Assert.Equal(railCenter, inactiveCenter, 1);
+
+        foreach (var link in new[] { current, hovered })
+        {
+            await Expect(link).ToHaveCSSAsync("background-color", "rgba(0, 0, 0, 0)");
+            var clearSpace = await link.EvaluateAsync<double>("""
+                link => parseFloat(getComputedStyle(link, '::after').right)
+                """);
+            Assert.True(clearSpace > 0);
+        }
+    }
+
     [Fact]
     public async Task On_a_narrow_screen_the_admin_name_opens_the_account_menu()
     {

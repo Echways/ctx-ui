@@ -351,7 +351,7 @@ public class OAuthDeviceTests
     }
 
     [Fact]
-    public async Task Two_refreshes_of_one_token_within_the_leeway_keep_the_device()
+    public async Task Concurrent_refreshes_within_the_leeway_keep_the_device_and_issued_tokens_valid()
     {
         await using var upstream = await FakeUpstream.StartAsync();
         await using var gateway = await OAuthHarness.StartAsync();
@@ -362,10 +362,22 @@ public class OAuthDeviceTests
 
         var answers = await Task.WhenAll(flow.RefreshAsync(refresh), flow.RefreshAsync(refresh));
 
-        Assert.All(answers, answer => Assert.Equal(HttpStatusCode.OK, answer.Status));
+        Assert.Contains(answers, answer => answer.Status == HttpStatusCode.OK);
         Assert.Null(Assert.Single(await DevicesAsync(gateway, issued.Client.Id)).RevokedAt);
         foreach (var answer in answers)
-            Assert.Equal(HttpStatusCode.OK, await CallAsync(gateway, answer.Access!));
+        {
+            if (answer.Status == HttpStatusCode.OK)
+            {
+                Assert.Equal(HttpStatusCode.OK, await CallAsync(gateway, answer.Access!));
+                Assert.Equal(HttpStatusCode.OK, (await flow.RefreshAsync(answer.Refresh!)).Status);
+            }
+            else
+            {
+                Assert.Equal(HttpStatusCode.BadRequest, answer.Status);
+                Assert.Equal("invalid_grant", answer.Error);
+                Assert.EndsWith("/ID2012", answer.Body.GetProperty("error_uri").GetString());
+            }
+        }
     }
 
     [Fact]

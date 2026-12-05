@@ -1,3 +1,42 @@
+@media (min-width: 841px) {
+    .nav .mark {
+        left: 100%;
+        transform: translate(calc(0.5px - 50%), calc(var(--y, 0px) + var(--h, 36px) / 2 - 50%));
+    }
+
+    .nav a::before {
+        left: 100%;
+        right: auto;
+        top: 50%;
+        transform: translate(calc(0.5px - 50%), -50%);
+    }
+
+    .nav a:is(:hover, .active) {
+        background-color: transparent;
+    }
+
+    .nav a::after {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset: 0 11px 0 0;
+        border-radius: 8px;
+        pointer-events: none;
+    }
+
+    .nav a:hover::after {
+        background-color: var(--wash);
+    }
+
+    .nav a.active::after {
+        background-color: color-mix(in oklab, var(--glow) 8%, transparent);
+    }
+
+    .nav a:focus-visible {
+        outline-offset: -4px;
+    }
+}
+
 .tbl.journal-table .mud-table-body .mud-table-cell.day-row {
     padding-block: 18px 8px;
     background: var(--hairline-x) 0 0 / 100% 1px no-repeat;

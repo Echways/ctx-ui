@@ -1,6 +1,12 @@
 namespace CtxUi.Core.Usage;
 
-public sealed record Slot(DateTimeOffset Start, int Calls, int Failures);
+public sealed record Slot(DateTimeOffset Start, int Calls, int Failures)
+{
+    public int Rejected { get; init; }
+    public int Aborted { get; init; }
+    public int QuotaRefusals { get; init; }
+    public int OtherRefusals { get; init; }
+}
 
 public sealed record Timeline(DateTimeOffset From, TimeSpan Length, int Count)
 {

@@ -160,6 +160,35 @@ public class UsageStoreTests
     }
 
     [Fact]
+    public async Task Journal_filters_match_the_exact_error_group_before_limiting_rows()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var from = TestData.Now.AddMinutes(-15);
+        var until = TestData.Now;
+        var match = Call(outcome: UsageOutcome.UpstreamFailed, at: from, durationMs: 125) with { Status = 502 };
+        await Store(database).AppendAsync(
+        [
+            match,
+            match with { At = until },
+            match with { At = from.AddMilliseconds(-1) },
+            match with { ClientId = Petrov },
+            match with { InboundId = Docs },
+            match with { Method = "tools/list", Tool = null },
+            match with { Outcome = UsageOutcome.UpstreamRejected },
+            match with { Status = 504 },
+            match with { Tool = null }
+        ]);
+
+        var filter = new UsageFilter(Ivanov, Echo, UsageOutcome.UpstreamFailed, from, until,
+            UsageRecord.ToolsCall, "echo", 502);
+        var line = Assert.Single(await Store(database).RecentAsync(filter, 1));
+        Assert.Equal((from, "echo", 502), (line.At, line.Tool, line.Status));
+
+        var withoutTool = Assert.Single(await Store(database).RecentAsync(filter with { Tool = null, WithoutTool = true }, 10));
+        Assert.Null(withoutTool.Tool);
+    }
+
+    [Fact]
     public async Task Pruning_removes_old_log_lines_and_keeps_daily_rows()
     {
         await using var database = await TestDatabase.CreateAsync();

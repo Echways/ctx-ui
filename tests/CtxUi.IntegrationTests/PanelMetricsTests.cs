@@ -86,6 +86,33 @@ public class PanelMetricsTests
     }
 
     [Fact]
+    public async Task Error_group_opens_the_matching_journal_and_timeline_opens_its_interval()
+    {
+        var (gateway, upstream) = await StartWithCallsAsync();
+        await using var _ = upstream;
+        await using var __ = gateway;
+        await using var session = await PanelSession.SignInAsync(gateway);
+        var page = session.Page;
+        await page.GotoAsync("metrics");
+        await Expect(Section(page, "Предыдущий период")).ToBeVisibleAsync();
+
+        await Row(Section(page, "Частые ошибки"), "tools/call fetch")
+            .GetByRole(AriaRole.Link).ClickAsync();
+
+        await Expect(page).ToHaveURLAsync(new Regex(@"journal\?.*inbound=.*from=.*until=.*method=tools%2[Ff]call.*tool=fetch.*outcome=UpstreamFailed.*status=502"));
+        await Expect(Row(page, "tools/call fetch")).ToHaveCountAsync(1);
+        await Expect(Row(page, "tools/call search")).ToHaveCountAsync(0);
+
+        await page.GotoAsync("metrics?method=tools%2Flist");
+        var chart = page.GetByRole(AriaRole.Img);
+        await chart.Locator(".hit.open").ClickAsync();
+
+        await Expect(page).ToHaveURLAsync(new Regex(@"journal\?.*from=.*until=.*method=tools%2[Ff]list"));
+        await Expect(Row(page, "tools/list")).ToHaveCountAsync(1);
+        await Expect(Row(page, "tools/call fetch")).ToHaveCountAsync(0);
+    }
+
+    [Fact]
     public async Task Rows_lead_down_to_a_client_and_a_tool_the_period_keeps_the_filter_and_crumbs_take_it_off()
     {
         var (gateway, upstream) = await StartWithCallsAsync();

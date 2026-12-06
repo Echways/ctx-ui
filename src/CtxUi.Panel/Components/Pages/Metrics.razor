@@ -61,9 +61,10 @@ else
         </nav>
     }
 
-    <Horizon Slots="report.Slots" Length="report.Period.SlotLength"/>
+    <Horizon @key="(report.Period.Days, report.Filter)" Slots="report.Slots" Length="report.Period.SlotLength" OnOpen="slot => OpenSlot(report, slot)"/>
 
-    @if (report.Totals.Calls == 0 && report.RefusalTotal == 0)
+    var hasActivity = report.Totals.Calls > 0 || report.RefusalTotal > 0;
+    @if (!hasActivity)
     {
         <div class="empty">
             <p>@PanelText.MetricsEmpty</p>
@@ -90,7 +91,15 @@ else
                         Second="@string.Format(PanelText.TrafficDetail, Words.Size(report.Totals.RequestBytes), Words.Size(report.Totals.ResponseBytes))"/>
             }
         </div>
+    }
 
+    @if (report.Previous is { } previous && (previous.Calls > 0 || report.Totals.Calls > 0))
+    {
+        <MetricsComparison Current="report.Totals" Previous="previous"/>
+    }
+
+    @if (hasActivity)
+    {
         @if (report.Filter.ClientId is null && report.Filter.Tool is null && report.Filter.Method is null && report.Funnel.Seen > 0)
         {
             <section class="block">
@@ -179,7 +188,7 @@ else
             <section class="block">
                 <h2>@PanelText.ErrorsTitle</h2>
                 <ErrorTable Items="report.Errors"
-                            OnPick="@((ErrorGroup error) => Narrow(report, report.Filter with { InboundId = error.InboundId, Tool = error.Tool }))"/>
+                            JournalLink="error => ErrorLink(report, error)"/>
             </section>
         }
 
@@ -255,6 +264,22 @@ else
     private void Narrow(MetricsReport report, MetricsFilter filter)
     {
         Navigation.NavigateTo(MetricsAddress.Of(filter, report.Period.Days));
+    }
+
+    private void OpenSlot(MetricsReport report, Slot slot)
+    {
+        var end = slot.Start + report.Period.SlotLength;
+        var filter = report.Filter;
+        Navigation.NavigateTo(JournalAddress.Of(new UsageFilter(
+            filter.ClientId, filter.InboundId, From: slot.Start, Until: end < report.Until ? end : report.Until,
+            Method: filter.Method, Tool: filter.Tool)));
+    }
+
+    private static string ErrorLink(MetricsReport report, ErrorGroup error)
+    {
+        return JournalAddress.Of(new UsageFilter(
+            report.Filter.ClientId, error.InboundId, error.Outcome, report.From, report.Until,
+            error.Method, error.Tool, error.Status, error.Method == UsageRecord.ToolsCall && error.Tool is null));
     }
 
     private static string PeriodName(int days)

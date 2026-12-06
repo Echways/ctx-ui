@@ -1023,4 +1023,34 @@ Paste the issuer address, the client ID and the secret here.</value>
   <data name="HarnessCustomUrl" xml:space="preserve"><value>Custom address</value></data>
   <data name="HarnessClearFilters" xml:space="preserve"><value>Clear filters</value></data>
   <data name="HarnessNotFound" xml:space="preserve"><value>No matching profiles</value></data>
+  <data name="PreviousPeriod" xml:space="preserve">
+    <value>Previous period</value>
+  </data>
+  <data name="MetricColumn" xml:space="preserve">
+    <value>Metric</value>
+  </data>
+  <data name="PeriodBefore" xml:space="preserve">
+    <value>Previous</value>
+  </data>
+  <data name="PeriodCurrent" xml:space="preserve">
+    <value>Current</value>
+  </data>
+  <data name="ErrorRateColumn" xml:space="preserve">
+    <value>Error rate</value>
+  </data>
+  <data name="NoTool" xml:space="preserve">
+    <value>No tool</value>
+  </data>
+  <data name="HorizonOpen" xml:space="preserve">
+    <value>Open an interval with a click or Enter.</value>
+  </data>
+  <data name="QuarterRejected" xml:space="preserve">
+    <value>{n, plural, one {{number} upstream rejection} other {{number} upstream rejections}}</value>
+  </data>
+  <data name="QuarterAborted" xml:space="preserve">
+    <value>{n, plural, one {{number} cancellation} other {{number} cancellations}}</value>
+  </data>
+  <data name="QuarterRefusals" xml:space="preserve">
+    <value>{n, plural, one {{number} gateway refusal} other {{number} gateway refusals}}</value>
+  </data>
 </root>

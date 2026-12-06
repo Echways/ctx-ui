@@ -28,7 +28,12 @@ public sealed class MetricsService(CtxUiDbContext db, IOptions<UsageOptions> opt
         var period = Resolve(days);
         var now = clock.GetUtcNow();
         var timeline = period.TimelineAt(now);
-        var scope = new EventScope(db, filter, timeline);
+        var until = DateTimeOffset.FromUnixTimeMilliseconds(now.ToUnixTimeMilliseconds() + 1);
+        var scope = new EventScope(db, filter, timeline.From, until);
+        var previousFrom = timeline.From - (until - timeline.From);
+        var previous = previousFrom >= now.AddDays(-options.Value.UsageRetentionDays)
+            ? await new EventScope(db, filter, previousFrom, timeline.From).TotalsAsync(ct)
+            : null;
 
         var clients = await db.Clients.AsNoTracking().Include(client => client.Inbounds)
             .ToDictionaryAsync(client => client.Id, ct);
@@ -46,15 +51,17 @@ public sealed class MetricsService(CtxUiDbContext db, IOptions<UsageOptions> opt
             period,
             Periods.Select(known => known.Days).ToList(),
             timeline.From,
+            until,
             filter,
             new MetricsSubject(
                 filter.ClientId is { } clientId ? clients.GetValueOrDefault(clientId)?.Name : null,
                 filter.InboundId is { } inboundId ? Slug(inboundId) : null,
                 filter.Tool),
-            (await scope.CallsAsync(CallGrouping.All, ct)).SingleOrDefault()?.Stats ?? CallStats.None,
+            await scope.TotalsAsync(ct),
+            previous,
             filter.ClientId is null ? ClientsWithAccess(clients.Values, filter.InboundId, now) : null,
             await scope.FunnelAsync(ct),
-            await scope.SlotsAsync(ct),
+            await scope.SlotsAsync(timeline, ct),
             await scope.LatencyAsync(ct),
             filter.InboundId is null
                 ? Busiest(await scope.CallsAsync(CallGrouping.Inbound, ct), group => Guid.Parse(group.Key!),

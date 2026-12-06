@@ -28,6 +28,8 @@ The **Connection** window of a client shows the token, the addresses and a ready
 
 The metrics periods follow the call log retention: 90 days needs `CtxUi__UsageRetentionDays` of at least `90`.
 
+Metrics compare calls, error rate and p95 with the immediately preceding window of the same length when both windows are within the retention period. Select an interval with calls or follow a frequent-error link to open the corresponding journal entries.
+
 ## Inbound settings
 
 The request timeout of an inbound (300 seconds by default, 1 to 3600) and the request body limit (4 MB by default, 1 KB to 64 MB) are set only in the panel.

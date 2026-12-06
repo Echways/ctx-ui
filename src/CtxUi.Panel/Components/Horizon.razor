@@ -3,7 +3,7 @@
 <div class="horizon">
     <p class="hz-read @(_chosen is null ? "" : "on")" role="status">@Readout</p>
     <svg class="hz @(_chosen is null ? "" : "focusing") @(Grow ? "grow" : "")" height="@Height" role="img" tabindex="0"
-         aria-label="@Label"
+         aria-label="@Label" aria-description="@(OnOpen.HasDelegate ? PanelText.HorizonOpen : null)"
          @onkeydown="Move" @onblur="Release" @onmouseleave="Release">
         <defs>
             <linearGradient id="@_id-base">
@@ -47,15 +47,18 @@
             var stroke = Slots[slot];
             var x = Percent(slot + 0.5);
             var on = slot == _chosen ? "on" : "";
+            var top = Base - Stroke(stroke.Calls);
             if (stroke.Calls == 0)
             {
                 <circle class="z @on" cx="@x" cy="@Number(Base - 0.5)" r="1"/>
-                continue;
+            }
+            else
+            {
+                <line class="s @on" x1="@x" x2="@x" y1="@Number(Base - 1.5)" y2="@Number(top)" style="--i: @slot"/>
             }
 
-            var top = Base - Stroke(stroke.Calls);
-            <line class="s @on" x1="@x" x2="@x" y1="@Number(Base - 1.5)" y2="@Number(top)" style="--i: @slot"/>
-            if (stroke.Failures > 0)
+            if (stroke.Failures > 0 || OnOpen.HasDelegate &&
+                (stroke.Rejected > 0 || stroke.Aborted > 0 || stroke.QuotaRefusals > 0 || stroke.OtherRefusals > 0))
             {
                 <circle class="f @on" cx="@x" cy="@Number(top - 8)" r="2.6" style="--i: @slot"/>
             }
@@ -65,8 +68,8 @@
         @for (var slot = 0; slot < Slots.Count; slot++)
         {
             var chosen = slot;
-            <rect class="hit" x="@Percent(slot)" y="0" width="@Percent(1)" height="@Height"
-                  @onmouseenter="() => _chosen = chosen"/>
+            <rect class="hit @(CanOpen(Slots[slot]) ? "open" : null)" x="@Percent(slot)" y="0" width="@Percent(1)" height="@Height"
+                  @onmouseenter="() => _chosen = chosen" @onclick="() => Open(chosen)"/>
         }
     </svg>
     <div class="hz-axis" aria-hidden="true">
@@ -96,6 +99,8 @@
 
     [Parameter] public bool Grow { get; set; }
 
+    [Parameter] public EventCallback<Slot> OnOpen { get; set; }
+
     private TimelineScale Scale => new(Length);
 
     private int Peak => Math.Max(1, Slots.Max(slot => slot.Calls));
@@ -110,7 +115,7 @@
         get
         {
             if (_chosen is not { } slot)
-                return Scale.Hint;
+                return Slots.Any(CanOpen) ? $"{Scale.Hint} · {PanelText.HorizonOpen}" : Scale.Hint;
 
             var chosen = Slots[slot];
             var parts = new List<string>
@@ -120,8 +125,32 @@
             };
             if (chosen.Failures > 0)
                 parts.Add(Words.Count(PanelText.QuarterFailures, chosen.Failures));
+
+            if (OnOpen.HasDelegate)
+            {
+                AddCount(parts, chosen.Rejected, PanelText.QuarterRejected);
+                AddCount(parts, chosen.Aborted, PanelText.QuarterAborted);
+                AddCount(parts, chosen.QuotaRefusals + chosen.OtherRefusals, PanelText.QuarterRefusals);
+            }
             return string.Join(" · ", parts);
         }
+    }
+
+    private static void AddCount(List<string> parts, int count, string label)
+    {
+        if (count > 0)
+            parts.Add(Words.Count(label, count));
+    }
+
+    private bool CanOpen(Slot slot)
+    {
+        return OnOpen.HasDelegate && (slot.Calls > 0 || slot.QuotaRefusals > 0);
+    }
+
+    private Task Open(int index)
+    {
+        var slot = Slots[index];
+        return CanOpen(slot) ? OnOpen.InvokeAsync(slot) : Task.CompletedTask;
     }
 
     private double Stroke(int calls)
@@ -144,8 +173,11 @@
         _chosen = null;
     }
 
-    private void Move(KeyboardEventArgs key)
+    private Task Move(KeyboardEventArgs key)
     {
+        if (key.Key == "Enter" && _chosen is { } selected)
+            return Open(selected);
+
         var last = Slots.Count - 1;
         _chosen = key.Key switch
         {
@@ -156,6 +188,7 @@
             "Escape" => null,
             _ => _chosen
         };
+        return Task.CompletedTask;
     }
 
 }

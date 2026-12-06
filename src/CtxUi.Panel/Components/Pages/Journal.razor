@@ -15,7 +15,7 @@
     </Summary>
     <Actions>
         <PageButtons Section="@PanelSections.Journal" OnDone="LoadAsync"/>
-        <MudSelect T="Guid?" Value="_clientId" ValueChanged="@(id => Filter("client", id?.ToString()))" Label="@PanelText.Client" Class="filter"
+        <MudSelect T="Guid?" Value="_filter.ClientId" ValueChanged="@(id => Filter("client", id?.ToString()))" Label="@PanelText.Client" Class="filter"
                    Dense="true">
             <MudSelectItem T="Guid?" Value="@((Guid?)null)">@PanelText.AllClients</MudSelectItem>
             @foreach (var (id, name) in _clients.OrderBy(pair => pair.Value, StringComparer.CurrentCultureIgnoreCase))
@@ -23,7 +23,7 @@
                 <MudSelectItem T="Guid?" Value="@((Guid?)id)">@name</MudSelectItem>
             }
         </MudSelect>
-        <MudSelect T="Guid?" Value="_inboundId" ValueChanged="@(id => Filter("inbound", id?.ToString()))"
+        <MudSelect T="Guid?" Value="_filter.InboundId" ValueChanged="@(id => Filter("inbound", id?.ToString()))"
                    Label="@PanelText.Inbound" Class="filter" Dense="true">
             <MudSelectItem T="Guid?" Value="@((Guid?)null)">@PanelText.AllInbounds</MudSelectItem>
             @foreach (var (id, slug) in _inbounds.OrderBy(pair => pair.Value, StringComparer.CurrentCultureIgnoreCase))
@@ -31,7 +31,7 @@
                 <MudSelectItem T="Guid?" Value="@((Guid?)id)">@slug</MudSelectItem>
             }
         </MudSelect>
-        <MudSelect T="UsageOutcome?" Value="_outcome" ValueChanged="@(outcome => Filter("outcome", outcome?.ToString()))"
+        <MudSelect T="UsageOutcome?" Value="_filter.Outcome" ValueChanged="@(outcome => Filter("outcome", outcome?.ToString()))"
                    Label="@PanelText.OutcomeColumn" Class="filter" Dense="true">
             <MudSelectItem T="UsageOutcome?" Value="@((UsageOutcome?)null)">@PanelText.AllOutcomes</MudSelectItem>
             @foreach (var outcome in Outcomes)
@@ -43,6 +43,33 @@
 </PageHead>
 <PageTopBlocks Section="@PanelSections.Journal"/>
 <AutoRefresh OnTick="LoadAsync"/>
+
+@if (_filter.From is not null || _filter.Until is not null || _filter.Method is not null ||
+     _filter.Tool is not null || _filter.WithoutTool || _filter.Status is not null)
+{
+    <nav class="crumbs" aria-label="@PanelText.MetricsFilter">
+        @if (_filter.From is not null || _filter.Until is not null)
+        {
+            <Crumb Kind="@PanelText.Period" Value="@Interval"
+                   Without="@JournalAddress.Of(_filter with { From = null, Until = null })"/>
+        }
+        @if (_filter.Method is { } method)
+        {
+            <Crumb Kind="@PanelText.Method" Value="@method" Code="true"
+                   Without="@JournalAddress.Of(_filter with { Method = null })"/>
+        }
+        @if (_filter.Tool is not null || _filter.WithoutTool)
+        {
+            <Crumb Kind="@PanelText.Tool" Value="@(_filter.Tool ?? PanelText.NoTool)" Code="true"
+                   Without="@JournalAddress.Of(_filter with { Tool = null, WithoutTool = false })"/>
+        }
+        @if (_filter.Status is { } status)
+        {
+            <Crumb Kind="HTTP" Value="@(status == 0 ? "—" : Words.Number(status))" Code="true"
+                   Without="@JournalAddress.Of(_filter with { Status = null })"/>
+        }
+    </nav>
+}
 
 @if (_lines is null)
 {
@@ -116,9 +143,7 @@ else
     private Dictionary<Guid, string> _inbounds = new();
     private Dictionary<Guid, string> _devices = new();
     private List<UsageEvent>? _lines;
-    private Guid? _clientId;
-    private Guid? _inboundId;
-    private UsageOutcome? _outcome;
+    private UsageFilter _filter;
     private int _load;
     private DateTimeOffset? _loadedAt;
 
@@ -131,12 +156,51 @@ else
     [SupplyParameterFromQuery(Name = "outcome")]
     private string? Outcome { get; set; }
 
+    [SupplyParameterFromQuery(Name = "from")]
+    private string? From { get; set; }
+
+    [SupplyParameterFromQuery(Name = "until")]
+    private string? Until { get; set; }
+
+    [SupplyParameterFromQuery(Name = "method")]
+    private string? Method { get; set; }
+
+    [SupplyParameterFromQuery(Name = "tool")]
+    private string? Tool { get; set; }
+
+    [SupplyParameterFromQuery(Name = "status")]
+    private string? Status { get; set; }
+
+    [SupplyParameterFromQuery(Name = "withoutTool")]
+    private string? WithoutTool { get; set; }
+
     protected override Task OnParametersSetAsync()
     {
-        _clientId = Guid.TryParse(Client, out var clientId) ? clientId : null;
-        _inboundId = Guid.TryParse(Inbound, out var inboundId) ? inboundId : null;
-        _outcome = Enum.TryParse<UsageOutcome>(Outcome, true, out var outcome) && Outcomes.Contains(outcome) ? outcome : null;
+        _filter = new UsageFilter(
+            Guid.TryParse(Client, out var client) ? client : null,
+            Guid.TryParse(Inbound, out var inbound) ? inbound : null,
+            Enum.TryParse<UsageOutcome>(Outcome, true, out var outcome) && Outcomes.Contains(outcome) ? outcome : null,
+            ParseTime(From),
+            ParseTime(Until),
+            Method,
+            Tool,
+            int.TryParse(Status, NumberStyles.None, CultureInfo.InvariantCulture, out var status) ? status : null,
+            bool.TryParse(WithoutTool, out var withoutTool) && withoutTool);
         return LoadAsync();
+    }
+
+    private string Interval => $"{TimeLabel(_filter.From)} – {TimeLabel(_filter.Until)}";
+
+    private string TimeLabel(DateTimeOffset? time)
+    {
+        return time is { } value ? Viewer.Minute(value) : "…";
+    }
+
+    private static DateTimeOffset? ParseTime(string? value)
+    {
+        return DateTimeOffset.TryParseExact(value, "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
+            ? time
+            : null;
     }
 
     private static string Tone(UsageOutcome outcome)
@@ -157,7 +221,7 @@ else
     private async Task LoadAsync()
     {
         var load = ++_load;
-        var result = await ReadAsync(_clientId, _inboundId, _outcome);
+        var result = await ReadAsync(_filter);
         if (load == _load)
         {
             (_clients, _inbounds, _devices, _lines) = result;
@@ -166,14 +230,14 @@ else
     }
 
     private Task<(Dictionary<Guid, string>, Dictionary<Guid, string>, Dictionary<Guid, string>, List<UsageEvent>)> ReadAsync(
-        Guid? clientId, Guid? inboundId, UsageOutcome? outcome)
+        UsageFilter filter)
     {
         return Backend.ReadAsync(async services =>
         {
             var clients = await services.GetRequiredService<ClientService>().NamesAsync();
             var inbounds = await services.GetRequiredService<InboundService>().SlugsAsync();
             var devices = await services.GetRequiredService<DeviceService>().NamesAsync();
-            var lines = await services.GetRequiredService<UsageStore>().RecentAsync(clientId, inboundId, outcome, Shown);
+            var lines = await services.GetRequiredService<UsageStore>().RecentAsync(filter, Shown);
             return (clients, inbounds, devices, lines);
         });
     }

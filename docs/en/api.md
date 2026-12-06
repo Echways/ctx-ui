@@ -35,6 +35,8 @@ curl -H "Authorization: Bearer ctxk_..." https://mcp.example.com/<secret>/api/v1
 | `oauth`, `oauth/providers/{name}` | Settings (`PATCH`), providers (`PUT`, `enable`, `disable`, `DELETE`). Secrets are never returned. |
 | `usage/days`, `usage/log`, `overview`, `metrics` | Daily totals, recent calls, the overview of the panel, the Metrics page (`days`, `clientId`, `inboundId`, `tool`). |
 
+For new tool calls, `usage/log` can report `ToolSucceeded`, `ToolError`, `RpcError`, or `ToolUnconfirmed` in `outcome`. The `status` field still contains the HTTP status. The `toolResults` counters in `metrics` treat earlier tool calls stored as `Ok` as unconfirmed.
+
 ## Errors
 
 Errors are `application/problem+json`. The `detail` text is the same as the CLI prints.

@@ -119,7 +119,7 @@ public class AccessTests
             """{"jsonrpc":"2.0","id":1,"method":"ping"}"""));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("""{"jsonrpc":"2.0","id":1,"result":{}}""", await response.Content.ReadAsStringAsync());
+        Assert.Equal(FakeUpstream.Reply, await response.Content.ReadAsStringAsync());
         var seen = Assert.Single(upstream.Requests);
         Assert.Equal("POST", seen.Method);
         Assert.Equal("/mcp", seen.Path);

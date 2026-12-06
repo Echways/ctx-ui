@@ -40,25 +40,21 @@ public sealed class GatewayMetrics
     internal void RecordResponseBody(string method, long bytes) =>
         _responseSize.Record(bytes, new KeyValuePair<string, object?>("http.request.method", HttpMethod(method)));
 
-    internal void RecordRpc(RpcEnvelope envelope, UsageOutcome outcome)
+    internal void RecordRpc(RpcCall call, UsageOutcome outcome)
     {
         if (!_messages.Enabled)
             return;
 
-        var result = outcome.ToString();
-        foreach (var call in envelope.Calls)
+        var method = call.Method switch
         {
-            var method = call.Method switch
-            {
-                "initialize" or "ping" or "notifications/initialized" or "notifications/cancelled"
-                    or "tools/list" or UsageRecord.ToolsCall or "resources/list" or "resources/templates/list"
-                    or "resources/read" or "resources/subscribe" or "resources/unsubscribe"
-                    or "prompts/list" or "prompts/get" or "completion/complete" or "logging/setLevel" => call.Method,
-                _ => "_OTHER"
-            };
-            _messages.Add(1, new KeyValuePair<string, object?>("rpc.method", method),
-                new KeyValuePair<string, object?>("ctxui.outcome", result));
-        }
+            "initialize" or "ping" or "notifications/initialized" or "notifications/cancelled"
+                or "tools/list" or UsageRecord.ToolsCall or "resources/list" or "resources/templates/list"
+                or "resources/read" or "resources/subscribe" or "resources/unsubscribe"
+                or "prompts/list" or "prompts/get" or "completion/complete" or "logging/setLevel" => call.Method,
+            _ => "_OTHER"
+        };
+        _messages.Add(1, new KeyValuePair<string, object?>("rpc.method", method),
+            new KeyValuePair<string, object?>("ctxui.outcome", outcome.ToString()));
     }
 
     private static string HttpMethod(string method) => method switch

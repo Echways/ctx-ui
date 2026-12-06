@@ -8,7 +8,8 @@ using Yarp.ReverseProxy.Forwarder;
 
 namespace CtxUi.Gateway;
 
-internal sealed class UpstreamTransformer(InboundRoute route, ClientAccess client) : HttpTransformer
+internal sealed class UpstreamTransformer(InboundRoute route, ClientAccess client, RpcToolResponses? responses)
+    : HttpTransformer
 {
     public override async ValueTask TransformRequestAsync(
         HttpContext httpContext,
@@ -41,6 +42,24 @@ internal sealed class UpstreamTransformer(InboundRoute route, ClientAccess clien
             Uri.EscapeDataString(client.Name));
         foreach (var (key, value) in client.Metadata)
             proxyRequest.Headers.TryAddWithoutValidation(UpstreamHeaders.MetaPrefix + key, Uri.EscapeDataString(value));
+    }
+
+    public override async ValueTask<bool> TransformResponseAsync(
+        HttpContext httpContext, HttpResponseMessage? proxyResponse, CancellationToken cancellationToken)
+    {
+        var copy = await base.TransformResponseAsync(httpContext, proxyResponse, cancellationToken);
+        if (!copy || responses is not { HasPending: true } || proxyResponse is not { IsSuccessStatusCode: true })
+            return copy;
+
+        var headers = proxyResponse.Content.Headers;
+        if (headers.ContentEncoding.Any(encoding => !encoding.Equals("identity", StringComparison.OrdinalIgnoreCase)))
+            return copy;
+
+        var mediaType = headers.ContentType?.MediaType;
+        var events = string.Equals(mediaType, "text/event-stream", StringComparison.OrdinalIgnoreCase);
+        if (events || string.Equals(mediaType, "application/json", StringComparison.OrdinalIgnoreCase))
+            httpContext.Response.Body = new RpcResponseStream(httpContext.Response.Body, responses, events);
+        return copy;
     }
 
     private static void DropOwnCookies(HttpRequestHeaders headers)

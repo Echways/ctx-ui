@@ -65,6 +65,7 @@ public class TelemetryTests
         Assert.Contains("DELETE", metrics);
         Assert.Contains("ctxui.gateway.rpc.messages", metrics);
         Assert.Contains("tools/call", metrics);
+        Assert.Contains("ToolSucceeded", metrics);
         Assert.Contains("_OTHER", metrics);
         Assert.DoesNotContain("http.client.request.duration", metrics);
         Assert.DoesNotContain("localhost", metrics);

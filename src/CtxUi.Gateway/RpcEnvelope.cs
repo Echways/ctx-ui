@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Unicode;
 using CtxUi.Core.Usage;
 
 namespace CtxUi.Gateway;
@@ -65,7 +66,11 @@ public sealed record RpcEnvelope(IReadOnlyList<RpcCall> Calls, bool IsBatch)
 
                 seenId = true;
                 if (reader.TokenType is JsonTokenType.String or JsonTokenType.Number)
-                    id = Encoding.UTF8.GetString(body[(int)reader.TokenStartIndex..(int)reader.BytesConsumed]);
+                {
+                    var rawId = body[(int)reader.TokenStartIndex..(int)reader.BytesConsumed];
+                    if (Utf8.IsValid(rawId))
+                        id = Encoding.UTF8.GetString(rawId);
+                }
                 else if (reader.TokenType != JsonTokenType.Null)
                     return null;
             }

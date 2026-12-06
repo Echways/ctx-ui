@@ -10,5 +10,9 @@ public enum UsageOutcome
     RateLimited = 5,
     ConcurrencyLimited = 6,
     BodyTooLarge = 7,
-    NotJsonRpc = 8
+    NotJsonRpc = 8,
+    ToolSucceeded = 9,
+    ToolError = 10,
+    RpcError = 11,
+    ToolUnconfirmed = 12
 }

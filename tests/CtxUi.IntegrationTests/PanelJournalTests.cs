@@ -40,7 +40,7 @@ public class PanelJournalTests
         await Expect(Rows(page).Nth(2).GetByRole(AriaRole.Cell).Nth(2)).ToHaveTextAsync("echo");
         await Expect(Rows(page).Nth(2).GetByRole(AriaRole.Cell).Nth(3)).ToHaveTextAsync("tools/call echo");
         await Expect(Rows(page).Nth(2).GetByRole(AriaRole.Cell).Nth(4)).ToHaveTextAsync("квота исчерпана");
-        await Expect(Rows(page).Nth(3).GetByRole(AriaRole.Cell).Nth(4)).ToHaveTextAsync("выполнен");
+        await Expect(Rows(page).Nth(3).GetByRole(AriaRole.Cell).Nth(4)).ToHaveTextAsync("вызов инструмента выполнен");
         await Expect(Rows(page).Nth(4).GetByRole(AriaRole.Cell).Nth(2)).ToHaveTextAsync("broken");
         await Expect(Rows(page).Nth(4).GetByRole(AriaRole.Cell).Nth(3)).ToHaveTextAsync("tools/call search");
         await Expect(Rows(page).Nth(4).GetByRole(AriaRole.Cell).Nth(4)).ToHaveTextAsync("сбой upstream HTTP 500");

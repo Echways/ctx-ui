@@ -109,6 +109,14 @@ else
             </section>
         }
 
+        @if (report.Totals.ToolCalls > 0)
+        {
+            <section class="block">
+                <h2>@PanelText.ToolResultsTitle</h2>
+                <Strips Items="ToolResultStrips(report.Totals)" Peak="report.Totals.ToolCalls" Wide="true"/>
+            </section>
+        }
+
         @if (report.Inbounds.Count > 0)
         {
             <section class="block">
@@ -307,6 +315,19 @@ else
     private static Strip Step(string label, int clients, int seen)
     {
         return new Strip(label, clients, $"{Words.Number(clients)} · {Words.Share(seen == 0 ? 0 : (double)clients / seen)}");
+    }
+
+    private static List<Strip> ToolResultStrips(CallStats stats)
+    {
+        var results = stats.ToolResults;
+        return
+        [
+            Step(PanelText.ToolResultSucceeded, results.Succeeded, stats.ToolCalls),
+            Step(PanelText.ToolResultFailed, results.ToolErrors, stats.ToolCalls),
+            Step(PanelText.ToolResultRpcError, results.RpcErrors, stats.ToolCalls),
+            Step(PanelText.ToolResultUnconfirmed, results.Unconfirmed, stats.ToolCalls),
+            Step(PanelText.ToolResultTransport, stats.ToolCalls - results.Total, stats.ToolCalls)
+        ];
     }
 
     private static List<Strip> RefusalStrips(IEnumerable<RefusalCount> refusals)

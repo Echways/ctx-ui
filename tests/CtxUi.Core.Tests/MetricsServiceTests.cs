@@ -269,13 +269,15 @@ public class MetricsServiceTests
             database,
             Call(ivanov, echo, "initialize"),
             Call(ivanov, echo, "tools/list"),
-            Call(ivanov, echo),
+            Call(ivanov, echo, outcome: UsageOutcome.ToolSucceeded),
             Call(petrov, echo, "initialize"),
+            Call(petrov, echo),
             Call(petrov, echo, outcome: UsageOutcome.UpstreamFailed));
 
         var report = await LoadAsync(database);
 
         Assert.Equal(new Funnel(2, 2, 1, 2, 1), report.Funnel);
+        Assert.Equal(new ToolResultStats(1, 0, 0, 1), report.Totals.ToolResults);
         Assert.Equal(2, report.ClientsWithAccess);
     }
 
@@ -290,11 +292,13 @@ public class MetricsServiceTests
             Call(ivanov, echo, outcome: UsageOutcome.UpstreamFailed, status: 504, at: TestData.Now.AddMinutes(-2)),
             Call(ivanov, echo, outcome: UsageOutcome.UpstreamFailed, status: 502),
             Call(ivanov, docs, "tools/list", outcome: UsageOutcome.UpstreamRejected, status: 404),
+            Call(ivanov, docs, outcome: UsageOutcome.ClientAborted),
             Call(ivanov, docs));
 
         var errors = (await LoadAsync(database)).Errors;
 
-        Assert.Equal(3, errors.Count);
+        Assert.Equal(4, errors.Count);
+        Assert.Contains(errors, error => error.Outcome == UsageOutcome.ClientAborted);
         Assert.Equal(
             new ErrorGroup(echo, "echo", "tools/call", "echo", UsageOutcome.UpstreamFailed, 504, 2,
                 TestData.Now.AddMinutes(-2)), errors[0]);

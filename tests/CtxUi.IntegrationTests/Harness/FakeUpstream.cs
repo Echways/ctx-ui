@@ -15,6 +15,8 @@ public sealed record RecordedRequest(
 
 public sealed class FakeUpstream : IAsyncDisposable
 {
+    public const string Reply = """{"jsonrpc":"2.0","id":1,"result":{"content":[]}}""";
+
     private readonly WebApplication _app;
 
     private FakeUpstream(WebApplication app)
@@ -40,7 +42,7 @@ public sealed class FakeUpstream : IAsyncDisposable
             await upstream.RecordAsync(context);
             context.Response.Headers["Mcp-Session-Id"] = "session-1";
             context.Response.ContentType = "application/json";
-            await context.Response.WriteAsync("""{"jsonrpc":"2.0","id":1,"result":{}}""");
+            await context.Response.WriteAsync(Reply);
         });
         map?.Invoke(app, upstream);
         await app.StartAsync();

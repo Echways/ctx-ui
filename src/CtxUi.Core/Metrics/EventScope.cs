@@ -31,7 +31,7 @@ internal sealed class EventScope
     private static readonly string Forwarded = Outcomes(UsageRecord.IsForwarded);
 
     private static readonly string Problems =
-        Outcomes(outcome => UsageRecord.IsForwarded(outcome) && outcome != UsageOutcome.Ok);
+        Outcomes(outcome => UsageOutcomes.IsError(outcome) || outcome == UsageOutcome.ClientAborted);
 
     private readonly CtxUiDbContext _db;
     private readonly List<object> _arguments = [];
@@ -97,6 +97,11 @@ internal sealed class EventScope
                                                   COUNT(CASE WHEN "Outcome" = {(int)UsageOutcome.UpstreamFailed} THEN 1 END) AS "Failures",
                                                   COUNT(CASE WHEN "Outcome" = {(int)UsageOutcome.UpstreamRejected} THEN 1 END) AS "Rejected",
                                                   COUNT(CASE WHEN "Outcome" = {(int)UsageOutcome.ClientAborted} THEN 1 END) AS "Aborted",
+                                                  COUNT(CASE WHEN "Outcome" = {(int)UsageOutcome.ToolSucceeded} THEN 1 END) AS "ToolSucceeded",
+                                                  COUNT(CASE WHEN "Outcome" = {(int)UsageOutcome.ToolError} THEN 1 END) AS "ToolErrors",
+                                                  COUNT(CASE WHEN "Outcome" = {(int)UsageOutcome.RpcError} THEN 1 END) AS "RpcErrors",
+                                                  COUNT(CASE WHEN "Method" = '{UsageRecord.ToolsCall}' AND
+                                                      "Outcome" IN ({(int)UsageOutcome.Ok}, {(int)UsageOutcome.ToolUnconfirmed}) THEN 1 END) AS "ToolUnconfirmed",
                                                   COUNT(DISTINCT "ClientId") AS "Clients",
                                                   SUM("RequestBytes") AS "RequestBytes",
                                                   SUM("ResponseBytes") AS "ResponseBytes",
@@ -132,6 +137,8 @@ internal sealed class EventScope
                                                    SUM(CASE WHEN "Outcome" = {(int)UsageOutcome.UpstreamFailed} THEN "Count" ELSE 0 END) AS "Failures",
                                                    SUM(CASE WHEN "Outcome" = {(int)UsageOutcome.UpstreamRejected} THEN "Count" ELSE 0 END) AS "Rejected",
                                                    SUM(CASE WHEN "Outcome" = {(int)UsageOutcome.ClientAborted} THEN "Count" ELSE 0 END) AS "Aborted",
+                                                   SUM(CASE WHEN "Outcome" = {(int)UsageOutcome.ToolError} THEN "Count" ELSE 0 END) AS "ToolErrors",
+                                                   SUM(CASE WHEN "Outcome" = {(int)UsageOutcome.RpcError} THEN "Count" ELSE 0 END) AS "RpcErrors",
                                                    SUM(CASE WHEN "Journaled" = 1 AND "Outcome" = {(int)UsageOutcome.QuotaExhausted}
                                                        THEN "Count" ELSE 0 END) AS "QuotaRefusals",
                                                    SUM(CASE WHEN "Journaled" = 0 THEN "Count" ELSE 0 END) AS "OtherRefusals"
@@ -151,6 +158,8 @@ internal sealed class EventScope
                 {
                     Rejected = row.Rejected,
                     Aborted = row.Aborted,
+                    ToolErrors = row.ToolErrors,
+                    RpcErrors = row.RpcErrors,
                     QuotaRefusals = row.QuotaRefusals,
                     OtherRefusals = row.OtherRefusals
                 }
@@ -190,7 +199,7 @@ internal sealed class EventScope
                                                     SELECT MAX("Method" = 'initialize') AS "Initialized",
                                                         MAX("Method" = 'tools/list') AS "Listed",
                                                         MAX("Method" = '{UsageRecord.ToolsCall}') AS "Called",
-                                                        MAX("Method" = '{UsageRecord.ToolsCall}' AND "Outcome" = {(int)UsageOutcome.Ok}) AS "Succeeded"
+                                                        MAX("Method" = '{UsageRecord.ToolsCall}' AND "Outcome" = {(int)UsageOutcome.ToolSucceeded}) AS "Succeeded"
                                                     FROM "UsageEvents"
                                                     WHERE {_events}
                                                     GROUP BY "ClientId"
@@ -265,6 +274,10 @@ internal sealed class EventScope
         public int Rejected { get; init; }
         public int Aborted { get; init; }
         public int Clients { get; init; }
+        public int ToolSucceeded { get; init; }
+        public int ToolErrors { get; init; }
+        public int RpcErrors { get; init; }
+        public int ToolUnconfirmed { get; init; }
         public long RequestBytes { get; init; }
         public long ResponseBytes { get; init; }
         public int P50 { get; init; }
@@ -285,7 +298,10 @@ internal sealed class EventScope
                 RequestBytes,
                 ResponseBytes,
                 new Latency(P50, P95, P99, Slowest),
-                DateTimeOffset.FromUnixTimeMilliseconds(LastAt));
+                DateTimeOffset.FromUnixTimeMilliseconds(LastAt))
+            {
+                ToolResults = new ToolResultStats(ToolSucceeded, ToolErrors, RpcErrors, ToolUnconfirmed)
+            };
         }
     }
 
@@ -296,6 +312,8 @@ internal sealed class EventScope
         public int Failures { get; init; }
         public int Rejected { get; init; }
         public int Aborted { get; init; }
+        public int ToolErrors { get; init; }
+        public int RpcErrors { get; init; }
         public int QuotaRefusals { get; init; }
         public int OtherRefusals { get; init; }
     }

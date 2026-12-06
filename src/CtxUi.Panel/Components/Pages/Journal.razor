@@ -107,7 +107,7 @@ else
                 <code>@(context.Tool is null ? context.Method : $"{context.Method} {context.Tool}")</code></MudTd>
             <MudTd DataLabel="@PanelText.OutcomeColumn" Class="@Tone(context.Outcome)">
                 @UsageOutcomes.Text(context.Outcome)
-                @if (context.Outcome is UsageOutcome.UpstreamFailed or UsageOutcome.UpstreamRejected && context.Status > 0)
+                @if (UsageOutcomes.IsError(context.Outcome) && context.Status > 0)
                 {
                     @(" ")<span class="journal-http">HTTP @context.Status</span>
                 }
@@ -207,7 +207,7 @@ else
     {
         return outcome switch
         {
-            UsageOutcome.UpstreamFailed => "bad-t",
+            UsageOutcome.UpstreamFailed or UsageOutcome.ToolError or UsageOutcome.RpcError => "bad-t",
             _ when !UsageRecord.IsForwarded(outcome) => "warn-t",
             _ => ""
         };

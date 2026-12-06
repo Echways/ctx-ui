@@ -15,9 +15,14 @@ public class PanelJournalFilterTests
         {
             using var reader = new StreamReader(context.Request.Body);
             var body = await reader.ReadToEndAsync();
-            context.Response.StatusCode = body.Contains("rejected", StringComparison.Ordinal)
-                ? StatusCodes.Status422UnprocessableEntity
-                : StatusCodes.Status200OK;
+            if (body.Contains("rejected", StringComparison.Ordinal))
+            {
+                context.Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
+                return;
+            }
+
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsync(FakeUpstream.Reply);
         }));
         await using var gateway = await GatewayHost.StartAsync();
         var echo = await gateway.AddInboundAsync("echo", upstream.BaseUrl + "/filtered");
@@ -32,7 +37,7 @@ public class PanelJournalFilterTests
 
         await using var session = await PanelSession.SignInAsync(gateway);
         var page = session.Page;
-        await page.GotoAsync($"journal?inbound={echo.Id}&outcome=Ok");
+        await page.GotoAsync($"journal?inbound={echo.Id}&outcome=ToolSucceeded");
         await Expect(Rows(page)).ToHaveCountAsync(4);
 
         await ChooseClientAsync(page, "Иванов");

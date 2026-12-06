@@ -35,7 +35,7 @@
     {
         return outcome switch
         {
-            UsageOutcome.UpstreamFailed => "bad-t",
+            UsageOutcome.UpstreamFailed or UsageOutcome.ToolError or UsageOutcome.RpcError => "bad-t",
             UsageOutcome.UpstreamRejected => "warn-t",
             _ => ""
         };

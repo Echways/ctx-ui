@@ -148,6 +148,7 @@ public sealed partial class GatewayHandler(
 
         UsageOutcome outcome;
         long responseBytes;
+        RpcToolResponses? responses = null;
         var charge = envelope.ToolCalls > 0 ? ledger.Charge(client, envelope.ToolCalls, now) : (QuotaCharge?)null;
         if (charge is { Accepted: false } refused)
         {
@@ -158,26 +159,35 @@ public sealed partial class GatewayHandler(
         else
         {
             context.Request.Body = new MemoryStream(body.Bytes.Array!, body.Bytes.Offset, body.Bytes.Count, false);
-            var forwarded = await upstream.ForwardAsync(context, route, client);
+            if (envelope.ToolCalls > 0)
+                responses = new RpcToolResponses(envelope);
+            var forwarded = await upstream.ForwardAsync(context, route, client, responses);
             outcome = Outcome(forwarded.Outcome, context.Response.StatusCode);
             responseBytes = forwarded.ResponseBytes;
             if (charge is { } accepted && outcome is UsageOutcome.UpstreamRejected or UsageOutcome.UpstreamFailed)
                 ledger.Refund(client.Id, accepted);
         }
 
-        metrics.RecordRpc(envelope, outcome);
         metrics.RecordResponseBody(context.Request.Method, responseBytes);
 
         var duration = (int)Math.Min(int.MaxValue, clock.GetElapsedTime(started).TotalMilliseconds);
-        var calls = envelope.Calls.Where(call => call.Method is not null).ToList();
-        for (var part = 0; part < calls.Count; part++)
-            journal.Record(new UsageRecord(client.Id, route.Id, now, calls[part].Method, calls[part].Tool, duration,
-                outcome, deviceId)
+        var parts = envelope.Calls.Count(call => call.Method is not null);
+        var part = 0;
+        foreach (var call in envelope.Calls)
+        {
+            var result = responses?.For(call, outcome) ?? outcome;
+            metrics.RecordRpc(call, result);
+            if (call.Method is null)
+                continue;
+
+            journal.Record(new UsageRecord(client.Id, route.Id, now, call.Method, call.Tool, duration, result, deviceId)
             {
                 Status = context.Response.StatusCode,
-                RequestBytes = (int)Share(body.Bytes.Count, calls.Count, part),
-                ResponseBytes = Share(responseBytes, calls.Count, part)
+                RequestBytes = (int)Share(body.Bytes.Count, parts, part),
+                ResponseBytes = Share(responseBytes, parts, part)
             });
+            part++;
+        }
 
         return outcome;
 

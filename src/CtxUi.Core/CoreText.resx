@@ -217,4 +217,16 @@
   <data name="HarnessUnavailable" xml:space="preserve"><value>The selected harness is unknown or disabled.</value></data>
   <data name="HarnessAlreadyExists" xml:space="preserve"><value>A harness with that ID already exists.</value></data>
   <data name="LegacyPublicPathConflict" xml:space="preserve"><value>Save an origin-only global URL before using the same host and port for a harness override.</value></data>
+  <data name="OutcomeToolSucceeded" xml:space="preserve">
+    <value>tool succeeded</value>
+  </data>
+  <data name="OutcomeToolError" xml:space="preserve">
+    <value>tool error</value>
+  </data>
+  <data name="OutcomeRpcError" xml:space="preserve">
+    <value>JSON-RPC error</value>
+  </data>
+  <data name="OutcomeToolUnconfirmed" xml:space="preserve">
+    <value>tool result unconfirmed</value>
+  </data>
 </root>

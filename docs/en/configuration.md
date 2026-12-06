@@ -64,6 +64,26 @@ CtxUi__Language=ru
 
 For Docker, add `CTX_UI_LANGUAGE=ru` to `.env` and run `docker compose up -d`.
 
+## OpenTelemetry metrics
+
+Set these variables in the server process environment to export metrics to an OTLP Collector over HTTP:
+
+```dotenv
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+```
+
+The example assumes the server can resolve `otel-collector`. For Docker, pass the variables through to the ctx-ui container. Export is enabled when the endpoint is set. To set the metrics URL directly, use `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=http://otel-collector:4318/v1/metrics`. This URL takes precedence over the shared endpoint. The default service name is `ctx-ui`.
+
+| Metric | Measurement |
+| --- | --- |
+| `ctxui.gateway.request.duration` | Request duration in seconds, tagged by HTTP method, status and gateway outcome. Includes forwarded GET and DELETE requests and requests refused at the gateway. |
+| `ctxui.gateway.rpc.messages` | JSON-RPC messages, tagged by known MCP method and gateway outcome. Each message in a batch counts individually. |
+| `ctxui.gateway.request.body.size` | Bytes in POST bodies read in full. |
+| `ctxui.gateway.response.body.size` | Bytes returned by the upstream proxy and the quota response, by HTTP method. |
+
+The exporter also subscribes to the built-in ASP.NET Core, Kestrel, rate limiting and .NET runtime meters. Gateway metric dimensions exclude client IDs, inbound names, upstream addresses, tool names and credentials. Panel reports continue to use the local usage journal.
+
 ## Docker
 
 `.env`:

@@ -32,6 +32,7 @@ public static partial class ServerApp
             builder.Configuration.GetSection(CtxUiOptions.Section),
             ServiceRegistration.KeysPath(builder.Configuration));
         builder.Services.AddCtxUiApi();
+        builder.AddCtxUiTelemetry();
         builder.Services.AddHealthChecks().AddDbContextCheck<CtxUiDbContext>();
 
         var app = builder.Build();

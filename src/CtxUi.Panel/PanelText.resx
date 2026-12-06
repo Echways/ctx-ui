@@ -196,6 +196,12 @@
   <data name="CallColumn" xml:space="preserve">
     <value>Call</value>
   </data>
+  <data name="AllInbounds" xml:space="preserve">
+    <value>All inbounds</value>
+  </data>
+  <data name="AllOutcomes" xml:space="preserve">
+    <value>All outcomes</value>
+  </data>
   <data name="OutcomeColumn" xml:space="preserve">
     <value>Outcome</value>
   </data>

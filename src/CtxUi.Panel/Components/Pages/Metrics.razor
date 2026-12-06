@@ -49,6 +49,11 @@ else
                 <Crumb Kind="@PanelText.Tool" Value="@tool" Code="true"
                        Without="@MetricsAddress.Of(report.Filter with { Tool = null }, report.Period.Days)"/>
             }
+            @if (report.Filter.Method is { } method)
+            {
+                <Crumb Kind="@PanelText.Method" Value="@method" Code="true"
+                       Without="@MetricsAddress.Of(report.Filter with { Method = null }, report.Period.Days)"/>
+            }
             @if (report.Filter.ClientId is { } clientId)
             {
                 <a class="link crumbs-end" href="journal?client=@clientId">@PanelText.ClientJournal</a>
@@ -86,7 +91,7 @@ else
             }
         </div>
 
-        @if (report.Filter.ClientId is null && report.Filter.Tool is null && report.Funnel.Seen > 0)
+        @if (report.Filter.ClientId is null && report.Filter.Tool is null && report.Filter.Method is null && report.Funnel.Seen > 0)
         {
             <section class="block">
                 <h2>@PanelText.FunnelTitle</h2>
@@ -133,7 +138,8 @@ else
         {
             <section class="block">
                 <h2>@PanelText.MethodsTitle</h2>
-                <StatsTable Items="report.Methods" Stats="row => row.Stats" Head="@PanelText.Method">
+                <StatsTable Items="report.Methods" Stats="row => row.Stats" Head="@PanelText.Method"
+                            OnPick="@((MethodStats row) => Narrow(report, report.Filter with { Method = row.Method }))">
                     <Label><code>@context.Method</code></Label>
                 </StatsTable>
             </section>
@@ -201,6 +207,7 @@ else
 @code {
     private MetricsReport? _report;
     private DateTimeOffset? _loadedAt;
+    private int _load;
 
     [SupplyParameterFromQuery(Name = "days")]
     private string? Days { get; set; }
@@ -214,6 +221,9 @@ else
     [SupplyParameterFromQuery(Name = "tool")]
     private string? Tool { get; set; }
 
+    [SupplyParameterFromQuery(Name = "method")]
+    private string? Method { get; set; }
+
     protected override Task OnParametersSetAsync()
     {
         return LoadAsync();
@@ -221,14 +231,20 @@ else
 
     private async Task LoadAsync()
     {
-        var filter = new MetricsFilter(Id(ClientId), Id(InboundId), string.IsNullOrEmpty(Tool) ? null : Tool);
+        var filter = new MetricsFilter(Id(ClientId), Id(InboundId),
+            string.IsNullOrEmpty(Tool) ? null : Tool, string.IsNullOrEmpty(Method) ? null : Method);
         int? days = int.TryParse(Days, CultureInfo.InvariantCulture, out var asked) ? asked : null;
-        _report = await Backend.ReadAsync(services =>
+        var load = ++_load;
+        var report = await Backend.ReadAsync(services =>
         {
             var metrics = services.GetRequiredService<MetricsService>();
             return metrics.LoadAsync(filter, metrics.Periods.Any(period => period.Days == days) ? days : null);
         });
-        _loadedAt = Clock.GetUtcNow();
+        if (load == _load)
+        {
+            _report = report;
+            _loadedAt = Clock.GetUtcNow();
+        }
     }
 
     private static Guid? Id(string? value)

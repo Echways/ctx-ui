@@ -44,9 +44,19 @@ public sealed class UsageStore(CtxUiDbContext db)
 
     public Task<List<UsageEvent>> RecentAsync(Guid? clientId, int limit, CancellationToken ct = default)
     {
+        return RecentAsync(clientId, null, null, limit, ct);
+    }
+
+    public Task<List<UsageEvent>> RecentAsync(Guid? clientId, Guid? inboundId, UsageOutcome? outcome, int limit,
+        CancellationToken ct = default)
+    {
         var events = db.UsageEvents.AsNoTracking();
-        if (clientId is { } id)
-            events = events.Where(usage => usage.ClientId == id);
+        if (clientId is { } client)
+            events = events.Where(usage => usage.ClientId == client);
+        if (inboundId is { } inbound)
+            events = events.Where(usage => usage.InboundId == inbound);
+        if (outcome is { } result)
+            events = events.Where(usage => usage.Outcome == result);
 
         return events.OrderByDescending(usage => usage.Id).Take(limit).ToListAsync(ct);
     }

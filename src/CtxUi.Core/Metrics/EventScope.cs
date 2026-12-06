@@ -60,8 +60,11 @@ internal sealed class EventScope
             events.Add($"\"Tool\" = {Argument(tool)}");
         }
 
+        if (filter.Method is { } method)
+            events.Add($"\"Method\" = {Argument(method)}");
+
         _events = string.Join(" AND ", events);
-        _refusals = filter.Tool is null
+        _refusals = filter.Tool is null && filter.Method is null
             ? string.Join(" AND ", [$"\"Minute\" >= {_from}", $"\"Minute\" < {until}", .. owners])
             : null;
     }

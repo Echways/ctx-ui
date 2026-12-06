@@ -66,7 +66,7 @@ public sealed class MetricsService(CtxUiDbContext db, IOptions<UsageOptions> opt
                     group => (Inbound: Guid.Parse(group.Key!), Tool: group.Sub!), (key, stats) =>
                         new ToolStats(key.Inbound, Slug(key.Inbound), key.Tool, stats))
                 : [],
-            filter.Tool is null
+            filter.Tool is null && filter.Method is null
                 ? Busiest(await scope.CallsAsync(CallGrouping.Method, ct), group => group.Key!,
                     (method, stats) => new MethodStats(method, stats))
                 : [],

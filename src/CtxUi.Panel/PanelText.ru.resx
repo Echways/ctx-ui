@@ -196,6 +196,12 @@
   <data name="CallColumn" xml:space="preserve">
     <value>Вызов</value>
   </data>
+  <data name="AllInbounds" xml:space="preserve">
+    <value>Все inbound'ы</value>
+  </data>
+  <data name="AllOutcomes" xml:space="preserve">
+    <value>Все результаты</value>
+  </data>
   <data name="OutcomeColumn" xml:space="preserve">
     <value>Исход</value>
   </data>

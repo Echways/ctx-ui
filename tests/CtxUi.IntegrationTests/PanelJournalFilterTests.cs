@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Playwright;
 using static CtxUi.IntegrationTests.JournalPages;
 using static Microsoft.Playwright.Assertions;
@@ -6,6 +8,45 @@ namespace CtxUi.IntegrationTests;
 
 public class PanelJournalFilterTests
 {
+    [Fact]
+    public async Task Address_and_outcome_filters_combine_with_the_client_and_survive_reload()
+    {
+        await using var upstream = await FakeUpstream.StartAsync((app, _) => app.MapPost("/filtered", async context =>
+        {
+            using var reader = new StreamReader(context.Request.Body);
+            var body = await reader.ReadToEndAsync();
+            context.Response.StatusCode = body.Contains("rejected", StringComparison.Ordinal)
+                ? StatusCodes.Status422UnprocessableEntity
+                : StatusCodes.Status200OK;
+        }));
+        await using var gateway = await GatewayHost.StartAsync();
+        var echo = await gateway.AddInboundAsync("echo", upstream.BaseUrl + "/filtered");
+        await gateway.AddInboundAsync("other", upstream.McpUrl);
+        var ivanov = await gateway.AddClientAsync("Иванов", ["echo", "other"]);
+        var petrov = await gateway.AddClientAsync("Петров", ["echo"]);
+        await CallAsync(gateway, "echo", ivanov.Token, ToolCall("one"));
+        await CallAsync(gateway, "other", ivanov.Token, ToolCall("two"));
+        await CallAsync(gateway, "echo", petrov.Token, ToolCall("three"));
+        await CallAsync(gateway, "echo", ivanov.Token, ToolCall("rejected"));
+        await JournalHasAsync(gateway, 4);
+
+        await using var session = await PanelSession.SignInAsync(gateway);
+        var page = session.Page;
+        await page.GotoAsync($"journal?inbound={echo.Id}&outcome=Ok");
+        await Expect(Rows(page)).ToHaveCountAsync(4);
+
+        await ChooseClientAsync(page, "Иванов");
+        await Expect(Rows(page)).ToHaveCountAsync(3);
+        await page.ReloadAsync();
+        await Expect(Rows(page)).ToHaveCountAsync(3);
+        await Expect(Rows(page).Filter(new LocatorFilterOptions { HasText = "tools/call one" })).ToBeVisibleAsync();
+
+        await page.GetByRole(AriaRole.Combobox, new PageGetByRoleOptions { Name = "Исход" }).ClickAsync();
+        await page.GetByRole(AriaRole.Option, new PageGetByRoleOptions { Name = "upstream отклонил" }).ClickAsync();
+        await Expect(Rows(page).Filter(new LocatorFilterOptions { HasText = "tools/call rejected" })).ToBeVisibleAsync();
+        await Expect(Rows(page)).ToHaveCountAsync(3);
+    }
+
     [Fact]
     public async Task Journal_can_be_narrowed_to_one_client_and_widened_back_even_by_a_cut_off_link()
     {

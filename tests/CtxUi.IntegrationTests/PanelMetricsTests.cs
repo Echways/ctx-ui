@@ -66,6 +66,26 @@ public class PanelMetricsTests
     }
 
     [Fact]
+    public async Task A_method_row_filters_metrics_and_the_period_keeps_the_method()
+    {
+        var (gateway, upstream) = await StartWithCallsAsync();
+        await using var _ = upstream;
+        await using var __ = gateway;
+        await using var session = await PanelSession.SignInAsync(gateway);
+        var page = session.Page;
+        await page.GotoAsync("metrics");
+
+        await Row(Section(page, "Методы"), "tools/list").ClickAsync();
+
+        await Expect(Filter(page)).ToContainTextAsync("tools/list");
+        await Expect(Figure(page, "1 вызов")).ToBeVisibleAsync();
+        await Expect(Section(page, "Инструменты")).ToHaveCountAsync(0);
+        await page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Сутки" }).ClickAsync();
+        await Expect(page).ToHaveURLAsync(new Regex(@"days=1&method=tools%2[Ff]list"));
+        await Expect(Figure(page, "1 вызов")).ToBeVisibleAsync();
+    }
+
+    [Fact]
     public async Task Rows_lead_down_to_a_client_and_a_tool_the_period_keeps_the_filter_and_crumbs_take_it_off()
     {
         var (gateway, upstream) = await StartWithCallsAsync();

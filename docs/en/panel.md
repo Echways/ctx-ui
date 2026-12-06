@@ -17,10 +17,10 @@ The panel speaks the `CtxUi__Language` language until an administrator picks one
 | Section | Contents |
 | ------- | -------- |
 | Overview | Active clients, calls and upstream failures over 24 hours; totals per inbound and per day. |
-| Metrics | 24 hours, 7, 30 or 90 days: calls, errors, response time p50, p95 and p99, traffic, the path of clients from the first call to a tool answer, breakdowns by inbound, tool, method, client and device, frequent errors with HTTP status, gateway refusals by reason. Any row narrows the view to that client, inbound or tool. |
+| Metrics | 24 hours, 7, 30 or 90 days: calls, errors, response time p50, p95 and p99, traffic, the path of clients from the first call to a tool answer, breakdowns by inbound, tool, method, client and device, frequent errors with HTTP status, gateway refusals by reason. Rows for a client, inbound, tool or method narrow the report to that value. |
 | Inbounds | Create, edit, enable or disable, delete. |
 | Clients | Create, edit, enable or disable, search, the **Connection** window, new token, quota reset, devices. |
-| Journal | Recent calls with HTTP status, filter by client. |
+| Journal | Recent calls with HTTP status, combined filters by client, inbound and outcome. |
 | API keys | Issue, revoke, link to Swagger UI. |
 | OAuth | Browser sign-in switch, providers, defaults for devices. See [Browser sign-in](oauth.md). |
 

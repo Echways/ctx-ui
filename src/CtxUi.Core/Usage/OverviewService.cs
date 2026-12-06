@@ -52,6 +52,7 @@ public sealed class OverviewService(CtxUiDbContext db, UsageStore usage, TimePro
             .Where(row => UsageRecord.IsForwarded(row.Outcome))
             .ToList();
         var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var timeline = MetricsPeriod.Day.TimelineAt(now);
 
         return new Overview(
             clients.Count,
@@ -71,6 +72,6 @@ public sealed class OverviewService(CtxUiDbContext db, UsageStore usage, TimePro
                         .Sum(row => row.Count)))
                 .ToList(),
             await usage.DailyAsync(null, today.AddDays(1 - DaysShown), ct),
-            await new EventScope(db, MetricsFilter.All, MetricsPeriod.Day.TimelineAt(now)).SlotsAsync(ct));
+            await new EventScope(db, MetricsFilter.All, timeline.From, timeline.Until).SlotsAsync(timeline, ct));
     }
 }

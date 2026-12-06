@@ -1,0 +1,34 @@
+<section class="block">
+    <h2>@PanelText.PreviousPeriod</h2>
+    <MudTable T="ComparisonRow" Items="Rows" Elevation="0" Class="tbl">
+        <HeaderContent>
+            <MudTh>@PanelText.MetricColumn</MudTh>
+            <MudTh Class="num">@PanelText.PeriodBefore</MudTh>
+            <MudTh Class="num">@PanelText.PeriodCurrent</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Label</MudTd>
+            <MudTd Class="num" DataLabel="@PanelText.PeriodBefore">@context.Previous</MudTd>
+            <MudTd Class="num" DataLabel="@PanelText.PeriodCurrent">@context.Current</MudTd>
+        </RowTemplate>
+    </MudTable>
+</section>
+
+@code {
+    [Parameter][EditorRequired] public CallStats Current { get; set; } = CallStats.None;
+
+    [Parameter][EditorRequired] public CallStats Previous { get; set; } = CallStats.None;
+
+    private ComparisonRow[] Rows =>
+    [
+        new(PanelText.CallsColumn, Words.Number(Previous.Calls), Words.Number(Current.Calls)),
+        new(PanelText.ErrorRateColumn, ErrorRate(Previous), ErrorRate(Current)),
+        new(PanelText.TailColumn, P95(Previous), P95(Current))
+    ];
+
+    private static string ErrorRate(CallStats stats) => stats.Calls == 0 ? "—" : Words.Share(stats.ErrorShare);
+
+    private static string P95(CallStats stats) => stats.Calls == 0 ? "—" : Words.Duration(stats.Latency.P95);
+
+    private sealed record ComparisonRow(string Label, string Previous, string Current);
+}

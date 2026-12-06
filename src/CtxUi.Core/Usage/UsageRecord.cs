@@ -26,7 +26,8 @@ public sealed record UsageRecord(
     {
         return outcome is
             UsageOutcome.Ok or UsageOutcome.UpstreamRejected or UsageOutcome.UpstreamFailed
-            or UsageOutcome.ClientAborted;
+            or UsageOutcome.ClientAborted or UsageOutcome.ToolSucceeded or UsageOutcome.ToolError
+            or UsageOutcome.RpcError or UsageOutcome.ToolUnconfirmed;
     }
 }
 

@@ -196,6 +196,12 @@
   <data name="CallColumn" xml:space="preserve">
     <value>Вызов</value>
   </data>
+  <data name="AllInbounds" xml:space="preserve">
+    <value>Все inbound'ы</value>
+  </data>
+  <data name="AllOutcomes" xml:space="preserve">
+    <value>Все результаты</value>
+  </data>
   <data name="OutcomeColumn" xml:space="preserve">
     <value>Исход</value>
   </data>
@@ -881,7 +887,7 @@
     <value>Показать все: {0}</value>
   </data>
   <data name="ErrorsDetail" xml:space="preserve">
-    <value>сбоев upstream: {0} · отклонено upstream: {1} · прервано клиентом: {2}</value>
+    <value>сбоев upstream: {0} · отклонено upstream: {1} · прервано клиентом: {2} · ошибок инструментов: {3} · ошибок JSON-RPC: {4}</value>
   </data>
   <data name="TrafficDetail" xml:space="preserve">
     <value>запросы {0} · ответы {1}</value>
@@ -953,7 +959,7 @@
     <value>Вызывали инструменты</value>
   </data>
   <data name="FunnelSucceeded" xml:space="preserve">
-    <value>Получили ответ инструмента</value>
+    <value>Успешно вызвали инструмент</value>
   </data>
   <data name="ToolsTitle" xml:space="preserve">
     <value>Инструменты</value>
@@ -1017,4 +1023,58 @@
   <data name="HarnessCustomUrl" xml:space="preserve"><value>Собственный адрес</value></data>
   <data name="HarnessClearFilters" xml:space="preserve"><value>Сбросить фильтры</value></data>
   <data name="HarnessNotFound" xml:space="preserve"><value>Профили не найдены</value></data>
+  <data name="PreviousPeriod" xml:space="preserve">
+    <value>Предыдущий период</value>
+  </data>
+  <data name="MetricColumn" xml:space="preserve">
+    <value>Метрика</value>
+  </data>
+  <data name="PeriodBefore" xml:space="preserve">
+    <value>Предыдущий</value>
+  </data>
+  <data name="PeriodCurrent" xml:space="preserve">
+    <value>Текущий</value>
+  </data>
+  <data name="ErrorRateColumn" xml:space="preserve">
+    <value>Доля ошибок</value>
+  </data>
+  <data name="NoTool" xml:space="preserve">
+    <value>Без инструмента</value>
+  </data>
+  <data name="HorizonOpen" xml:space="preserve">
+    <value>Откройте интервал кликом или клавишей Enter.</value>
+  </data>
+  <data name="QuarterRejected" xml:space="preserve">
+    <value>{n, plural, one {{number} отказ upstream} few {{number} отказа upstream} many {{number} отказов upstream} other {{number} отказа upstream}}</value>
+  </data>
+  <data name="QuarterAborted" xml:space="preserve">
+    <value>{n, plural, one {{number} отмена} few {{number} отмены} many {{number} отмен} other {{number} отмены}}</value>
+  </data>
+  <data name="QuarterRefusals" xml:space="preserve">
+    <value>{n, plural, one {{number} отказ шлюза} few {{number} отказа шлюза} many {{number} отказов шлюза} other {{number} отказа шлюза}}</value>
+  </data>
+  <data name="ToolResultsTitle" xml:space="preserve">
+    <value>Результаты вызовов инструментов</value>
+  </data>
+  <data name="ToolResultSucceeded" xml:space="preserve">
+    <value>Выполнены успешно</value>
+  </data>
+  <data name="ToolResultFailed" xml:space="preserve">
+    <value>Ошибка инструмента</value>
+  </data>
+  <data name="ToolResultRpcError" xml:space="preserve">
+    <value>Ошибка JSON-RPC</value>
+  </data>
+  <data name="ToolResultUnconfirmed" xml:space="preserve">
+    <value>Результат не подтверждён</value>
+  </data>
+  <data name="ToolResultTransport" xml:space="preserve">
+    <value>Сбои, отказы upstream и отмены</value>
+  </data>
+  <data name="QuarterToolErrors" xml:space="preserve">
+    <value>{n, plural, one {{number} ошибка инструмента} few {{number} ошибки инструментов} many {{number} ошибок инструментов} other {{number} ошибки инструмента}}</value>
+  </data>
+  <data name="QuarterRpcErrors" xml:space="preserve">
+    <value>{n, plural, one {{number} ошибка JSON-RPC} few {{number} ошибки JSON-RPC} many {{number} ошибок JSON-RPC} other {{number} ошибки JSON-RPC}}</value>
+  </data>
 </root>

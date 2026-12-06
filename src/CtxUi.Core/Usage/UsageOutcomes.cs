@@ -2,6 +2,10 @@ namespace CtxUi.Core.Usage;
 
 public static class UsageOutcomes
 {
+    public static bool IsError(UsageOutcome outcome) =>
+        outcome is UsageOutcome.UpstreamFailed or UsageOutcome.UpstreamRejected or UsageOutcome.ToolError
+            or UsageOutcome.RpcError;
+
     public static string Text(UsageOutcome outcome)
     {
         return outcome switch
@@ -15,6 +19,10 @@ public static class UsageOutcomes
             UsageOutcome.ConcurrencyLimited => CoreText.OutcomeConcurrencyLimited,
             UsageOutcome.BodyTooLarge => CoreText.OutcomeBodyTooLarge,
             UsageOutcome.NotJsonRpc => CoreText.OutcomeNotJsonRpc,
+            UsageOutcome.ToolSucceeded => CoreText.OutcomeToolSucceeded,
+            UsageOutcome.ToolError => CoreText.OutcomeToolError,
+            UsageOutcome.RpcError => CoreText.OutcomeRpcError,
+            UsageOutcome.ToolUnconfirmed => CoreText.OutcomeToolUnconfirmed,
             _ => outcome.ToString()
         };
     }

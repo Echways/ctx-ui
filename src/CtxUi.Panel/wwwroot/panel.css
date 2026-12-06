@@ -239,6 +239,10 @@ svg.hz:focus-visible {
     fill: transparent;
 }
 
+.hz .hit.open {
+    cursor: pointer;
+}
+
 .hz.focusing .s, .hz.focusing .f {
     opacity: 0.32;
 }

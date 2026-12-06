@@ -14,6 +14,8 @@ public static class GatewayServices
     {
         services.Configure<GatewayOptions>(section);
         services.AddHttpForwarder();
+        services.AddMetrics();
+        services.AddSingleton<GatewayMetrics>();
         services.AddHttpContextAccessor();
         services.AddTelemetryConsumer<ResponseTrafficTelemetry>();
         services.AddSingleton<SnapshotStore>();

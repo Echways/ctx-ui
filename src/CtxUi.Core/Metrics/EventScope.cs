@@ -31,28 +31,26 @@ internal sealed class EventScope
     private static readonly string Forwarded = Outcomes(UsageRecord.IsForwarded);
 
     private static readonly string Problems =
-        Outcomes(outcome => UsageRecord.IsForwarded(outcome) && outcome != UsageOutcome.Ok);
+        Outcomes(outcome => UsageOutcomes.IsError(outcome) || outcome == UsageOutcome.ClientAborted);
 
     private readonly CtxUiDbContext _db;
-    private readonly Timeline _timeline;
     private readonly List<object> _arguments = [];
     private readonly string _from;
     private readonly string _events;
     private readonly string? _refusals;
 
-    public EventScope(CtxUiDbContext db, MetricsFilter filter, Timeline timeline)
+    public EventScope(CtxUiDbContext db, MetricsFilter filter, DateTimeOffset from, DateTimeOffset until)
     {
         _db = db;
-        _timeline = timeline;
-        _from = Argument(timeline.From.ToUnixTimeMilliseconds());
-        var until = Argument(timeline.Until.ToUnixTimeMilliseconds());
+        _from = Argument(from.ToUnixTimeMilliseconds());
+        var end = Argument(until.ToUnixTimeMilliseconds());
         var owners = new List<string>();
         if (filter.ClientId is { } clientId)
             owners.Add($"\"ClientId\" = {Argument(clientId)}");
         if (filter.InboundId is { } inboundId)
             owners.Add($"\"InboundId\" = {Argument(inboundId)}");
 
-        var events = new List<string> { $"\"At\" >= {_from}", $"\"At\" < {until}" };
+        var events = new List<string> { $"\"At\" >= {_from}", $"\"At\" < {end}" };
         events.AddRange(owners);
         if (filter.Tool is { } tool)
         {
@@ -60,9 +58,12 @@ internal sealed class EventScope
             events.Add($"\"Tool\" = {Argument(tool)}");
         }
 
+        if (filter.Method is { } method)
+            events.Add($"\"Method\" = {Argument(method)}");
+
         _events = string.Join(" AND ", events);
-        _refusals = filter.Tool is null
-            ? string.Join(" AND ", [$"\"Minute\" >= {_from}", $"\"Minute\" < {until}", .. owners])
+        _refusals = filter.Tool is null && filter.Method is null
+            ? string.Join(" AND ", [$"\"Minute\" >= {_from}", $"\"Minute\" < {end}", .. owners])
             : null;
     }
 
@@ -96,6 +97,11 @@ internal sealed class EventScope
                                                   COUNT(CASE WHEN "Outcome" = {(int)UsageOutcome.UpstreamFailed} THEN 1 END) AS "Failures",
                                                   COUNT(CASE WHEN "Outcome" = {(int)UsageOutcome.UpstreamRejected} THEN 1 END) AS "Rejected",
                                                   COUNT(CASE WHEN "Outcome" = {(int)UsageOutcome.ClientAborted} THEN 1 END) AS "Aborted",
+                                                  COUNT(CASE WHEN "Outcome" = {(int)UsageOutcome.ToolSucceeded} THEN 1 END) AS "ToolSucceeded",
+                                                  COUNT(CASE WHEN "Outcome" = {(int)UsageOutcome.ToolError} THEN 1 END) AS "ToolErrors",
+                                                  COUNT(CASE WHEN "Outcome" = {(int)UsageOutcome.RpcError} THEN 1 END) AS "RpcErrors",
+                                                  COUNT(CASE WHEN "Method" = '{UsageRecord.ToolsCall}' AND
+                                                      "Outcome" IN ({(int)UsageOutcome.Ok}, {(int)UsageOutcome.ToolUnconfirmed}) THEN 1 END) AS "ToolUnconfirmed",
                                                   COUNT(DISTINCT "ClientId") AS "Clients",
                                                   SUM("RequestBytes") AS "RequestBytes",
                                                   SUM("ResponseBytes") AS "ResponseBytes",
@@ -111,23 +117,53 @@ internal sealed class EventScope
         return rows.Select(row => new CallGroup(row.Key, row.Sub, row.ToStats())).ToList();
     }
 
-    public async Task<List<Slot>> SlotsAsync(CancellationToken ct)
+    public async Task<CallStats> TotalsAsync(CancellationToken ct)
     {
-        var length = ((long)_timeline.Length.TotalMilliseconds).ToString(CultureInfo.InvariantCulture);
+        return (await CallsAsync(CallGrouping.All, ct)).SingleOrDefault()?.Stats ?? CallStats.None;
+    }
+
+    public async Task<List<Slot>> SlotsAsync(Timeline timeline, CancellationToken ct)
+    {
+        var length = ((long)timeline.Length.TotalMilliseconds).ToString(CultureInfo.InvariantCulture);
+        var refused = _refusals is null
+            ? ""
+            : $"""
+               UNION ALL
+               SELECT "Minute", "Outcome", "Count", 0 FROM "UsageRefusals" WHERE {_refusals}
+               """;
         var rows = (await QueryAsync<SlotRow>($"""
                                                SELECT ("At" - {_from}) / {length} AS "Index",
-                                                   COUNT(*) AS "Calls",
-                                                   COUNT(CASE WHEN "Outcome" = {(int)UsageOutcome.UpstreamFailed} THEN 1 END) AS "Failures"
-                                               FROM "UsageEvents"
-                                               WHERE {_events} AND "Outcome" IN ({Forwarded})
+                                                   SUM(CASE WHEN "Journaled" = 1 AND "Outcome" IN ({Forwarded}) THEN "Count" ELSE 0 END) AS "Calls",
+                                                   SUM(CASE WHEN "Outcome" = {(int)UsageOutcome.UpstreamFailed} THEN "Count" ELSE 0 END) AS "Failures",
+                                                   SUM(CASE WHEN "Outcome" = {(int)UsageOutcome.UpstreamRejected} THEN "Count" ELSE 0 END) AS "Rejected",
+                                                   SUM(CASE WHEN "Outcome" = {(int)UsageOutcome.ClientAborted} THEN "Count" ELSE 0 END) AS "Aborted",
+                                                   SUM(CASE WHEN "Outcome" = {(int)UsageOutcome.ToolError} THEN "Count" ELSE 0 END) AS "ToolErrors",
+                                                   SUM(CASE WHEN "Outcome" = {(int)UsageOutcome.RpcError} THEN "Count" ELSE 0 END) AS "RpcErrors",
+                                                   SUM(CASE WHEN "Journaled" = 1 AND "Outcome" = {(int)UsageOutcome.QuotaExhausted}
+                                                       THEN "Count" ELSE 0 END) AS "QuotaRefusals",
+                                                   SUM(CASE WHEN "Journaled" = 0 THEN "Count" ELSE 0 END) AS "OtherRefusals"
+                                               FROM (
+                                                   SELECT "At", "Outcome", 1 AS "Count", 1 AS "Journaled"
+                                                   FROM "UsageEvents"
+                                                   WHERE {_events} AND ("Outcome" IN ({Forwarded}) OR "Outcome" = {(int)UsageOutcome.QuotaExhausted})
+                                                   {refused}
+                                               )
                                                GROUP BY "Index"
                                                """, ct))
             .ToDictionary(row => row.Index);
 
-        return Enumerable.Range(0, _timeline.Count)
+        return Enumerable.Range(0, timeline.Count)
             .Select(index => rows.TryGetValue(index, out var row)
-                ? new Slot(_timeline.StartOf(index), row.Calls, row.Failures)
-                : new Slot(_timeline.StartOf(index), 0, 0))
+                ? new Slot(timeline.StartOf(index), row.Calls, row.Failures)
+                {
+                    Rejected = row.Rejected,
+                    Aborted = row.Aborted,
+                    ToolErrors = row.ToolErrors,
+                    RpcErrors = row.RpcErrors,
+                    QuotaRefusals = row.QuotaRefusals,
+                    OtherRefusals = row.OtherRefusals
+                }
+                : new Slot(timeline.StartOf(index), 0, 0))
             .ToList();
     }
 
@@ -163,7 +199,7 @@ internal sealed class EventScope
                                                     SELECT MAX("Method" = 'initialize') AS "Initialized",
                                                         MAX("Method" = 'tools/list') AS "Listed",
                                                         MAX("Method" = '{UsageRecord.ToolsCall}') AS "Called",
-                                                        MAX("Method" = '{UsageRecord.ToolsCall}' AND "Outcome" = {(int)UsageOutcome.Ok}) AS "Succeeded"
+                                                        MAX("Method" = '{UsageRecord.ToolsCall}' AND "Outcome" = {(int)UsageOutcome.ToolSucceeded}) AS "Succeeded"
                                                     FROM "UsageEvents"
                                                     WHERE {_events}
                                                     GROUP BY "ClientId"
@@ -238,6 +274,10 @@ internal sealed class EventScope
         public int Rejected { get; init; }
         public int Aborted { get; init; }
         public int Clients { get; init; }
+        public int ToolSucceeded { get; init; }
+        public int ToolErrors { get; init; }
+        public int RpcErrors { get; init; }
+        public int ToolUnconfirmed { get; init; }
         public long RequestBytes { get; init; }
         public long ResponseBytes { get; init; }
         public int P50 { get; init; }
@@ -258,7 +298,10 @@ internal sealed class EventScope
                 RequestBytes,
                 ResponseBytes,
                 new Latency(P50, P95, P99, Slowest),
-                DateTimeOffset.FromUnixTimeMilliseconds(LastAt));
+                DateTimeOffset.FromUnixTimeMilliseconds(LastAt))
+            {
+                ToolResults = new ToolResultStats(ToolSucceeded, ToolErrors, RpcErrors, ToolUnconfirmed)
+            };
         }
     }
 
@@ -267,6 +310,12 @@ internal sealed class EventScope
         public long Index { get; init; }
         public int Calls { get; init; }
         public int Failures { get; init; }
+        public int Rejected { get; init; }
+        public int Aborted { get; init; }
+        public int ToolErrors { get; init; }
+        public int RpcErrors { get; init; }
+        public int QuotaRefusals { get; init; }
+        public int OtherRefusals { get; init; }
     }
 
     private sealed class BucketRow

@@ -68,7 +68,8 @@
 
     private static string ErrorDetail(CallStats stats)
     {
-        return string.Format(PanelText.ErrorsDetail, Words.Number(stats.Failures), Words.Number(stats.Rejected), Words.Number(stats.Aborted));
+        return string.Format(PanelText.ErrorsDetail, Words.Number(stats.Failures), Words.Number(stats.Rejected),
+            Words.Number(stats.Aborted), Words.Number(stats.ToolResults.ToolErrors), Words.Number(stats.ToolResults.RpcErrors));
     }
 
     private static string TrafficDetail(CallStats stats)

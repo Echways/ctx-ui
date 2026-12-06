@@ -41,7 +41,10 @@ public sealed class SampleExtensionEntry : IPanelExtension
         if (context.Configuration.GetValue<bool>("Reshape"))
             Reshape(context.Panel);
         else if (!context.Configuration.GetValue<bool>("Headless"))
-            context.Panel.AddSection<SamplePage>(() => SampleText.Section);
+        {
+            var title = context.Configuration["Title"];
+            context.Panel.AddSection<SamplePage>(() => title ?? SampleText.Section);
+        }
 
         if (context.Configuration.GetValue<bool>("Slots"))
             FillSlots(context.Panel);

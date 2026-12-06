@@ -17,16 +17,20 @@ The panel speaks the `CtxUi__Language` language until an administrator picks one
 | Section | Contents |
 | ------- | -------- |
 | Overview | Active clients, calls and upstream failures over 24 hours; totals per inbound and per day. |
-| Metrics | 24 hours, 7, 30 or 90 days: calls, errors, response time p50, p95 and p99, traffic, the path of clients from the first call to a tool answer, breakdowns by inbound, tool, method, client and device, frequent errors with HTTP status, gateway refusals by reason. Any row narrows the view to that client, inbound or tool. |
+| Metrics | 24 hours, 7, 30 or 90 days: calls, errors, response time p50, p95 and p99, traffic, the path of clients from the first call to a tool answer, breakdowns by inbound, tool, method, client and device, frequent errors with HTTP status, gateway refusals by reason. Rows for a client, inbound, tool or method narrow the report to that value. |
 | Inbounds | Create, edit, enable or disable, delete. |
 | Clients | Create, edit, enable or disable, search, the **Connection** window, new token, quota reset, devices. |
-| Journal | Recent calls with HTTP status, filter by client. |
+| Journal | Recent calls with HTTP status, combined filters by client, inbound and outcome. |
 | API keys | Issue, revoke, link to Swagger UI. |
 | OAuth | Browser sign-in switch, providers, defaults for devices. See [Browser sign-in](oauth.md). |
 
 The **Connection** window of a client shows the token, the addresses and a ready-to-send message for the person.
 
 The metrics periods follow the call log retention: 90 days needs `CtxUi__UsageRetentionDays` of at least `90`.
+
+Metrics compare calls, error rate and p95 with the immediately preceding window of the same length when both windows are within the retention period. Select an interval with calls or follow a frequent-error link to open the corresponding journal entries.
+
+Tool call metrics distinguish confirmed results, tool errors, JSON-RPC errors and unconfirmed results. The gateway matches tool replies in JSON and SSE to calls in the same HTTP POST, including batches. It checks uncompressed JSON bodies and SSE events up to 1 MiB. Older records with only an HTTP success are counted as unconfirmed in metrics.
 
 ## Inbound settings
 

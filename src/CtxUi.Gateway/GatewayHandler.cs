@@ -19,10 +19,30 @@ public sealed partial class GatewayHandler(
     ClientLimiter limiter,
     QuotaLedger ledger,
     UsageJournal journal,
+    GatewayMetrics metrics,
     TimeProvider clock,
     ILogger<GatewayHandler> logger)
 {
     public async Task HandleAsync(HttpContext context)
+    {
+        var started = clock.GetTimestamp();
+        string? outcome = null;
+        try
+        {
+            outcome = await RouteAsync(context);
+        }
+        finally
+        {
+            var aborted = context.RequestAborted.IsCancellationRequested;
+            int? status = context.Response.HasStarted || (outcome is not null && !aborted)
+                ? context.Response.StatusCode
+                : aborted ? null : StatusCodes.Status500InternalServerError;
+            metrics.RecordRequest(context.Request.Method, status, outcome ?? (aborted ? "ClientAborted" : "Unhandled"),
+                clock.GetElapsedTime(started));
+        }
+    }
+
+    private async Task<string> RouteAsync(HttpContext context)
     {
         var slug = (string)context.Request.RouteValues["slug"]!;
         var now = clock.GetUtcNow();
@@ -32,7 +52,7 @@ public sealed partial class GatewayHandler(
         if (publicUrl is null)
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
-            return;
+            return "HostNotFound";
         }
 
         var active = snapshot.SignIn.IsActive(options.Value.Issuer) && OAuthAvailability.IsAllowed(publicUrl);
@@ -42,9 +62,9 @@ public sealed partial class GatewayHandler(
         var credential = await reader.ReadAsync(context, resource, active, context.RequestAborted);
         var decision = snapshot.Authorize(credential, slug, now);
 
-        object outcome = decision.Status;
+        var outcome = decision.Status.ToString();
         if (decision.Status == AccessStatus.Allowed)
-            outcome = await ServeAsync(context, decision, now);
+            outcome = (await ServeAsync(context, decision, now)).ToString();
         else
             await Rejection.WriteAsync(context, decision, active && Slug.IsValid(slug) && (snapshot.Route(slug) is not null || endpoints.Legacy)
                 ? OAuthResource.MetadataUrl(publicUrl, slug)
@@ -57,6 +77,7 @@ public sealed partial class GatewayHandler(
             decision.Client?.Name ?? "-",
             outcome,
             context.Response.StatusCode);
+        return outcome;
     }
 
     private static long Share(long total, int parts, int part)
@@ -91,7 +112,11 @@ public sealed partial class GatewayHandler(
         }
 
         if (!HttpMethods.IsPost(context.Request.Method))
-            return Outcome((await upstream.ForwardAsync(context, route, client)).Outcome, context.Response.StatusCode);
+        {
+            var forwarded = await upstream.ForwardAsync(context, route, client);
+            metrics.RecordResponseBody(context.Request.Method, forwarded.ResponseBytes);
+            return Outcome(forwarded.Outcome, context.Response.StatusCode);
+        }
 
         using var slot = await limiter.AcquireSlotAsync(client, context.RequestAborted);
         if (!slot.IsAcquired)
@@ -114,6 +139,7 @@ public sealed partial class GatewayHandler(
             return Refused(UsageOutcome.BodyTooLarge);
         }
 
+        metrics.RecordRequestBody(body.Bytes.Count);
         if (RpcEnvelope.Read(body.Bytes) is not { } envelope)
         {
             await Rejection.WriteNotJsonRpcAsync(context);
@@ -122,6 +148,7 @@ public sealed partial class GatewayHandler(
 
         UsageOutcome outcome;
         long responseBytes;
+        RpcToolResponses? responses = null;
         var charge = envelope.ToolCalls > 0 ? ledger.Charge(client, envelope.ToolCalls, now) : (QuotaCharge?)null;
         if (charge is { Accepted: false } refused)
         {
@@ -132,23 +159,35 @@ public sealed partial class GatewayHandler(
         else
         {
             context.Request.Body = new MemoryStream(body.Bytes.Array!, body.Bytes.Offset, body.Bytes.Count, false);
-            var forwarded = await upstream.ForwardAsync(context, route, client);
+            if (envelope.ToolCalls > 0)
+                responses = new RpcToolResponses(envelope);
+            var forwarded = await upstream.ForwardAsync(context, route, client, responses);
             outcome = Outcome(forwarded.Outcome, context.Response.StatusCode);
             responseBytes = forwarded.ResponseBytes;
             if (charge is { } accepted && outcome is UsageOutcome.UpstreamRejected or UsageOutcome.UpstreamFailed)
                 ledger.Refund(client.Id, accepted);
         }
 
+        metrics.RecordResponseBody(context.Request.Method, responseBytes);
+
         var duration = (int)Math.Min(int.MaxValue, clock.GetElapsedTime(started).TotalMilliseconds);
-        var calls = envelope.Calls.Where(call => call.Method is not null).ToList();
-        for (var part = 0; part < calls.Count; part++)
-            journal.Record(new UsageRecord(client.Id, route.Id, now, calls[part].Method, calls[part].Tool, duration,
-                outcome, deviceId)
+        var parts = envelope.Calls.Count(call => call.Method is not null);
+        var part = 0;
+        foreach (var call in envelope.Calls)
+        {
+            var result = responses?.For(call, outcome) ?? outcome;
+            metrics.RecordRpc(call, result);
+            if (call.Method is null)
+                continue;
+
+            journal.Record(new UsageRecord(client.Id, route.Id, now, call.Method, call.Tool, duration, result, deviceId)
             {
                 Status = context.Response.StatusCode,
-                RequestBytes = (int)Share(body.Bytes.Count, calls.Count, part),
-                ResponseBytes = Share(responseBytes, calls.Count, part)
+                RequestBytes = (int)Share(body.Bytes.Count, parts, part),
+                ResponseBytes = Share(responseBytes, parts, part)
             });
+            part++;
+        }
 
         return outcome;
 

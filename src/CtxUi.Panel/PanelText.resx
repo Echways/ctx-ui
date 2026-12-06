@@ -196,6 +196,12 @@
   <data name="CallColumn" xml:space="preserve">
     <value>Call</value>
   </data>
+  <data name="AllInbounds" xml:space="preserve">
+    <value>All inbounds</value>
+  </data>
+  <data name="AllOutcomes" xml:space="preserve">
+    <value>All outcomes</value>
+  </data>
   <data name="OutcomeColumn" xml:space="preserve">
     <value>Outcome</value>
   </data>
@@ -881,7 +887,7 @@ Paste the issuer address, the client ID and the secret here.</value>
     <value>Show all {0}</value>
   </data>
   <data name="ErrorsDetail" xml:space="preserve">
-    <value>upstream failures: {0} · rejected by the upstream: {1} · aborted by the client: {2}</value>
+    <value>upstream failures: {0} · rejected by the upstream: {1} · aborted by the client: {2} · tool errors: {3} · JSON-RPC errors: {4}</value>
   </data>
   <data name="TrafficDetail" xml:space="preserve">
     <value>requests {0} · responses {1}</value>
@@ -953,7 +959,7 @@ Paste the issuer address, the client ID and the secret here.</value>
     <value>Called a tool</value>
   </data>
   <data name="FunnelSucceeded" xml:space="preserve">
-    <value>Got a tool answer</value>
+    <value>Successfully called a tool</value>
   </data>
   <data name="ToolsTitle" xml:space="preserve">
     <value>Tools</value>
@@ -1017,4 +1023,58 @@ Paste the issuer address, the client ID and the secret here.</value>
   <data name="HarnessCustomUrl" xml:space="preserve"><value>Custom address</value></data>
   <data name="HarnessClearFilters" xml:space="preserve"><value>Clear filters</value></data>
   <data name="HarnessNotFound" xml:space="preserve"><value>No matching profiles</value></data>
+  <data name="PreviousPeriod" xml:space="preserve">
+    <value>Previous period</value>
+  </data>
+  <data name="MetricColumn" xml:space="preserve">
+    <value>Metric</value>
+  </data>
+  <data name="PeriodBefore" xml:space="preserve">
+    <value>Previous</value>
+  </data>
+  <data name="PeriodCurrent" xml:space="preserve">
+    <value>Current</value>
+  </data>
+  <data name="ErrorRateColumn" xml:space="preserve">
+    <value>Error rate</value>
+  </data>
+  <data name="NoTool" xml:space="preserve">
+    <value>No tool</value>
+  </data>
+  <data name="HorizonOpen" xml:space="preserve">
+    <value>Open an interval with a click or Enter.</value>
+  </data>
+  <data name="QuarterRejected" xml:space="preserve">
+    <value>{n, plural, one {{number} upstream rejection} other {{number} upstream rejections}}</value>
+  </data>
+  <data name="QuarterAborted" xml:space="preserve">
+    <value>{n, plural, one {{number} cancellation} other {{number} cancellations}}</value>
+  </data>
+  <data name="QuarterRefusals" xml:space="preserve">
+    <value>{n, plural, one {{number} gateway refusal} other {{number} gateway refusals}}</value>
+  </data>
+  <data name="ToolResultsTitle" xml:space="preserve">
+    <value>Tool call results</value>
+  </data>
+  <data name="ToolResultSucceeded" xml:space="preserve">
+    <value>Succeeded</value>
+  </data>
+  <data name="ToolResultFailed" xml:space="preserve">
+    <value>Tool error</value>
+  </data>
+  <data name="ToolResultRpcError" xml:space="preserve">
+    <value>JSON-RPC error</value>
+  </data>
+  <data name="ToolResultUnconfirmed" xml:space="preserve">
+    <value>Unconfirmed</value>
+  </data>
+  <data name="ToolResultTransport" xml:space="preserve">
+    <value>Transport failures and cancellations</value>
+  </data>
+  <data name="QuarterToolErrors" xml:space="preserve">
+    <value>{n, plural, one {{number} tool error} other {{number} tool errors}}</value>
+  </data>
+  <data name="QuarterRpcErrors" xml:space="preserve">
+    <value>{n, plural, one {{number} JSON-RPC error} other {{number} JSON-RPC errors}}</value>
+  </data>
 </root>

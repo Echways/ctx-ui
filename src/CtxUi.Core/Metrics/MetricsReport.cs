@@ -7,6 +7,13 @@ public sealed record Latency(int P50, int P95, int P99, int Slowest)
     public static readonly Latency None = new(0, 0, 0, 0);
 }
 
+public sealed record ToolResultStats(int Succeeded, int ToolErrors, int RpcErrors, int Unconfirmed)
+{
+    public static readonly ToolResultStats None = new(0, 0, 0, 0);
+
+    public int Total => Succeeded + ToolErrors + RpcErrors + Unconfirmed;
+}
+
 public sealed record CallStats(
     int Calls,
     int ToolCalls,
@@ -21,7 +28,9 @@ public sealed record CallStats(
 {
     public static readonly CallStats None = new(0, 0, 0, 0, 0, 0, 0, 0, Latency.None, null);
 
-    public int Errors => Failures + Rejected;
+    public ToolResultStats ToolResults { get; init; } = ToolResultStats.None;
+
+    public int Errors => Failures + Rejected + ToolResults.ToolErrors + ToolResults.RpcErrors;
 
     public double ErrorShare => Calls == 0 ? 0 : (double)Errors / Calls;
 }
@@ -58,9 +67,11 @@ public sealed record MetricsReport(
     MetricsPeriod Period,
     IReadOnlyList<int> Periods,
     DateTimeOffset From,
+    DateTimeOffset Until,
     MetricsFilter Filter,
     MetricsSubject Subject,
     CallStats Totals,
+    CallStats? Previous,
     int? ClientsWithAccess,
     Funnel Funnel,
     IReadOnlyList<Slot> Slots,

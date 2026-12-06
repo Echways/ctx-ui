@@ -69,7 +69,7 @@ public class TrafficTests
         using var third = await gateway.Http.SendAsync(GatewayHost.Post("/mcp/echo", issued.Token, ToolCall));
 
         Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
-        Assert.Equal(UsageOutcome.Ok, (await SingleEventAsync(gateway)).Outcome);
+        Assert.Equal(UsageOutcome.ToolSucceeded, (await SingleEventAsync(gateway)).Outcome);
         var refusal = await gateway.ChangeAsync(services =>
             services.GetRequiredService<CtxUiDbContext>().UsageRefusals.AsNoTracking().SingleAsync());
         Assert.Equal((issued.Client.Id, UsageOutcome.RateLimited, 2),

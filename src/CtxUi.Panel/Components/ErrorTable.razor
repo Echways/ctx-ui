@@ -1,6 +1,5 @@
 @inject ViewerTime Viewer
-<MudTable T="ErrorGroup" Items="Items" Elevation="0" Class="tbl" RowClassFunc="@((_, _) => "click")"
-          OnRowClick="@((TableRowClickEventArgs<ErrorGroup> row) => OnPick.InvokeAsync(row.Item))">
+<MudTable T="ErrorGroup" Items="Items" Elevation="0" Class="tbl">
     <HeaderContent>
         <MudTh>@PanelText.Inbound</MudTh>
         <MudTh>@PanelText.CallColumn</MudTh>
@@ -11,7 +10,10 @@
     <RowTemplate>
         <MudTd><code>@(context.Slug ?? PanelText.Removed)</code></MudTd>
         <MudTd DataLabel="@PanelText.CallColumn">
-            <code>@(context.Tool is null ? context.Method : $"{context.Method} {context.Tool}")</code></MudTd>
+            <a class="link" href="@JournalLink(context)">
+                <code>@(context.Tool is null ? context.Method : $"{context.Method} {context.Tool}")</code>
+            </a>
+        </MudTd>
         <MudTd DataLabel="@PanelText.OutcomeColumn" Class="@Tone(context.Outcome)">
             @UsageOutcomes.Text(context.Outcome)
             @if (context.Status > 0)
@@ -27,13 +29,13 @@
 @code {
     [Parameter][EditorRequired] public IReadOnlyList<ErrorGroup> Items { get; set; } = [];
 
-    [Parameter] public EventCallback<ErrorGroup> OnPick { get; set; }
+    [Parameter][EditorRequired] public Func<ErrorGroup, string> JournalLink { get; set; } = default!;
 
     private static string Tone(UsageOutcome outcome)
     {
         return outcome switch
         {
-            UsageOutcome.UpstreamFailed => "bad-t",
+            UsageOutcome.UpstreamFailed or UsageOutcome.ToolError or UsageOutcome.RpcError => "bad-t",
             UsageOutcome.UpstreamRejected => "warn-t",
             _ => ""
         };

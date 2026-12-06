@@ -129,6 +129,55 @@ public class MetricsServiceTests
     }
 
     [Fact]
+    public async Task Comparison_uses_adjacent_equal_windows_and_the_same_filter()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (echo, _, ivanov, petrov) = await SeedAsync(database);
+        var until = TestData.Now.AddMilliseconds(1);
+        var from = MetricsPeriod.Day.TimelineAt(TestData.Now).From;
+        var previousFrom = from - (until - from);
+        await AppendAsync(database,
+            Call(ivanov, echo, at: previousFrom.AddMilliseconds(-1)),
+            Call(ivanov, echo, at: previousFrom, outcome: UsageOutcome.UpstreamRejected, durationMs: 180),
+            Call(ivanov, echo, at: from.AddMilliseconds(-1), durationMs: 220),
+            Call(petrov, echo, at: previousFrom, durationMs: 1_000),
+            Call(ivanov, echo, at: from, durationMs: 100),
+            Call(ivanov, echo, at: TestData.Now, durationMs: 130),
+            Call(ivanov, echo, at: until, durationMs: 1_000));
+
+        var filter = new MetricsFilter(ivanov, echo, "echo");
+        var report = await LoadAsync(database, filter, days: 1);
+
+        Assert.Equal(until, report.Until);
+        Assert.Equal((2, 0, 130), (report.Totals.Calls, report.Totals.Errors, report.Totals.Latency.P95));
+        var previous = Assert.IsType<CallStats>(report.Previous);
+        Assert.Equal((2, 1, 220), (previous.Calls, previous.Errors, previous.Latency.P95));
+        Assert.Null((await Metrics(database, 1).LoadAsync(filter, days: 1)).Previous);
+    }
+
+    [Fact]
+    public async Task Timeline_keeps_outcomes_separate_and_counts_minute_refusals()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var (echo, _, ivanov, _) = await SeedAsync(database);
+        await AppendAsync(database,
+            Call(ivanov, echo, outcome: UsageOutcome.UpstreamFailed),
+            Call(ivanov, echo, outcome: UsageOutcome.UpstreamRejected),
+            Call(ivanov, echo, outcome: UsageOutcome.ClientAborted),
+            Call(ivanov, echo, outcome: UsageOutcome.QuotaExhausted),
+            Call(ivanov, echo, null, outcome: UsageOutcome.RateLimited),
+            Call(ivanov, echo, null, outcome: UsageOutcome.RateLimited));
+
+        var report = await LoadAsync(database, days: 1);
+        var slot = Assert.Single(report.Slots, slot => slot.Calls > 0);
+
+        Assert.Equal((3, 1, 1, 1, 1, 2),
+            (slot.Calls, slot.Failures, slot.Rejected, slot.Aborted, slot.QuotaRefusals, slot.OtherRefusals));
+        var toolReport = await LoadAsync(database, new MetricsFilter(Tool: "echo"), days: 1);
+        Assert.Equal(0, Assert.Single(toolReport.Slots, slot => slot.Calls > 0).OtherRefusals);
+    }
+
+    [Fact]
     public async Task Breakdowns_are_sorted_by_calls_and_carry_names()
     {
         await using var database = await TestDatabase.CreateAsync();
@@ -220,13 +269,15 @@ public class MetricsServiceTests
             database,
             Call(ivanov, echo, "initialize"),
             Call(ivanov, echo, "tools/list"),
-            Call(ivanov, echo),
+            Call(ivanov, echo, outcome: UsageOutcome.ToolSucceeded),
             Call(petrov, echo, "initialize"),
+            Call(petrov, echo),
             Call(petrov, echo, outcome: UsageOutcome.UpstreamFailed));
 
         var report = await LoadAsync(database);
 
         Assert.Equal(new Funnel(2, 2, 1, 2, 1), report.Funnel);
+        Assert.Equal(new ToolResultStats(1, 0, 0, 1), report.Totals.ToolResults);
         Assert.Equal(2, report.ClientsWithAccess);
     }
 
@@ -241,11 +292,13 @@ public class MetricsServiceTests
             Call(ivanov, echo, outcome: UsageOutcome.UpstreamFailed, status: 504, at: TestData.Now.AddMinutes(-2)),
             Call(ivanov, echo, outcome: UsageOutcome.UpstreamFailed, status: 502),
             Call(ivanov, docs, "tools/list", outcome: UsageOutcome.UpstreamRejected, status: 404),
+            Call(ivanov, docs, outcome: UsageOutcome.ClientAborted),
             Call(ivanov, docs));
 
         var errors = (await LoadAsync(database)).Errors;
 
-        Assert.Equal(3, errors.Count);
+        Assert.Equal(4, errors.Count);
+        Assert.Contains(errors, error => error.Outcome == UsageOutcome.ClientAborted);
         Assert.Equal(
             new ErrorGroup(echo, "echo", "tools/call", "echo", UsageOutcome.UpstreamFailed, 504, 2,
                 TestData.Now.AddMinutes(-2)), errors[0]);

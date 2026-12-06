@@ -27,11 +27,29 @@ public sealed partial class HttpUpstream(IHttpForwarder forwarder, ILogger<HttpU
         ConnectTimeout = TimeSpan.FromSeconds(15)
     });
 
-    public async Task<Forwarded> ForwardAsync(HttpContext context, InboundRoute route, ClientAccess client)
+    public Task<Forwarded> ForwardAsync(HttpContext context, InboundRoute route, ClientAccess client) =>
+        ForwardAsync(context, route, client, null);
+
+    internal async Task<Forwarded> ForwardAsync(
+        HttpContext context, InboundRoute route, ClientAccess client, RpcToolResponses? responses)
     {
         var traffic = new ResponseTraffic();
         context.Features.Set(traffic);
-        return new Forwarded(await SendAsync(context, route, client), traffic.Bytes);
+        try
+        {
+            var outcome = await SendAsync(context, route, client, responses);
+            if (outcome == ForwardOutcome.Completed && context.Response.Body is RpcResponseStream body)
+                body.Finish();
+            return new Forwarded(outcome, traffic.Bytes);
+        }
+        finally
+        {
+            if (context.Response.Body is RpcResponseStream body)
+            {
+                context.Response.Body = body.Inner;
+                await body.DisposeAsync();
+            }
+        }
     }
 
     public void Dispose()
@@ -39,7 +57,8 @@ public sealed partial class HttpUpstream(IHttpForwarder forwarder, ILogger<HttpU
         _client.Dispose();
     }
 
-    private async Task<ForwardOutcome> SendAsync(HttpContext context, InboundRoute route, ClientAccess client)
+    private async Task<ForwardOutcome> SendAsync(
+        HttpContext context, InboundRoute route, ClientAccess client, RpcToolResponses? responses)
     {
         var config = new ForwarderRequestConfig { ActivityTimeout = route.RequestTimeout };
         var error = await forwarder.SendAsync(
@@ -47,7 +66,7 @@ public sealed partial class HttpUpstream(IHttpForwarder forwarder, ILogger<HttpU
             route.Url.GetLeftPart(UriPartial.Authority),
             _client,
             config,
-            new UpstreamTransformer(route, client));
+            new UpstreamTransformer(route, client, responses));
 
         switch (error)
         {

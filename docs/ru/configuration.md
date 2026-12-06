@@ -65,6 +65,26 @@ CtxUi__Language=ru
 
 Для Docker — `CTX_UI_LANGUAGE=ru` в `.env`, затем `docker compose up -d`.
 
+## Метрики OpenTelemetry
+
+Чтобы экспортировать метрики в OpenTelemetry Collector по OTLP/HTTP, задайте переменные окружения процесса:
+
+```dotenv
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+```
+
+В примере сервер должен разрешать имя `otel-collector`. Для Docker передайте переменные в контейнер ctx-ui. Экспорт включается при заданном адресе. Чтобы указать полный URL только для метрик, задайте `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=http://otel-collector:4318/v1/metrics`. Он имеет приоритет над общим адресом. Имя сервиса по умолчанию — `ctx-ui`.
+
+| Метрика | Что измеряет |
+| --- | --- |
+| `ctxui.gateway.request.duration` | Время обработки в секундах с разбивкой по HTTP-методу, статусу и исходу. Учитывает проксируемые GET и DELETE и отказы шлюза. |
+| `ctxui.gateway.rpc.messages` | Число сообщений JSON-RPC с разбивкой по известным методам MCP и исходу. Сообщения в пакете считаются по отдельности. |
+| `ctxui.gateway.request.body.size` | Размер полностью прочитанного тела POST в байтах. |
+| `ctxui.gateway.response.body.size` | Размер проксируемого ответа или ответа об исчерпании квоты в байтах с разбивкой по HTTP-методу. |
+
+Экспортёр также собирает встроенные метрики ASP.NET Core, Kestrel, ограничения частоты и среды выполнения .NET. В атрибутах метрик шлюза отсутствуют идентификаторы клиентов, имена inbound'ов, адреса upstream, имена инструментов и учётные данные. Отчёты панели читают локальный журнал.
+
 ## Docker
 
 `.env`:

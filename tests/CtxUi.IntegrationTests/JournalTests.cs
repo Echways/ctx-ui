@@ -59,7 +59,7 @@ public class JournalTests
         Assert.Equal(Start, line.At);
         Assert.Equal("tools/call", line.Method);
         Assert.Equal("echo", line.Tool);
-        Assert.Equal(UsageOutcome.Ok, line.Outcome);
+        Assert.Equal(UsageOutcome.ToolSucceeded, line.Outcome);
         Assert.Equal(new DailyTotal(Today, 1, 1, 0, 0, line.DurationMs), Assert.Single(await TotalsAsync(gateway)));
     }
 
@@ -126,7 +126,7 @@ public class JournalTests
         Assert.Equal(
             [
                 UsageOutcome.QuotaExhausted,
-                UsageOutcome.Ok,
+                UsageOutcome.ToolSucceeded,
                 UsageOutcome.UpstreamFailed,
                 UsageOutcome.UpstreamRejected,
                 UsageOutcome.UpstreamFailed

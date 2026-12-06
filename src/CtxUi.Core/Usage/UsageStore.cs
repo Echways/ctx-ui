@@ -44,9 +44,36 @@ public sealed class UsageStore(CtxUiDbContext db)
 
     public Task<List<UsageEvent>> RecentAsync(Guid? clientId, int limit, CancellationToken ct = default)
     {
+        return RecentAsync(new UsageFilter(ClientId: clientId), limit, ct);
+    }
+
+    public Task<List<UsageEvent>> RecentAsync(Guid? clientId, Guid? inboundId, UsageOutcome? outcome, int limit,
+        CancellationToken ct = default)
+    {
+        return RecentAsync(new UsageFilter(clientId, inboundId, outcome), limit, ct);
+    }
+
+    public Task<List<UsageEvent>> RecentAsync(UsageFilter filter, int limit, CancellationToken ct = default)
+    {
         var events = db.UsageEvents.AsNoTracking();
-        if (clientId is { } id)
-            events = events.Where(usage => usage.ClientId == id);
+        if (filter.ClientId is { } client)
+            events = events.Where(usage => usage.ClientId == client);
+        if (filter.InboundId is { } inbound)
+            events = events.Where(usage => usage.InboundId == inbound);
+        if (filter.Outcome is { } result)
+            events = events.Where(usage => usage.Outcome == result);
+        if (filter.From is { } from)
+            events = events.Where(usage => usage.At >= from);
+        if (filter.Until is { } until)
+            events = events.Where(usage => usage.At < until);
+        if (filter.Method is { } method)
+            events = events.Where(usage => usage.Method == method);
+        if (filter.Tool is { } tool)
+            events = events.Where(usage => usage.Method == UsageRecord.ToolsCall && usage.Tool == tool);
+        else if (filter.WithoutTool)
+            events = events.Where(usage => usage.Tool == null);
+        if (filter.Status is { } status)
+            events = events.Where(usage => usage.Status == status);
 
         return events.OrderByDescending(usage => usage.Id).Take(limit).ToListAsync(ct);
     }

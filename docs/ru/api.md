@@ -35,6 +35,8 @@ curl -H "Authorization: Bearer ctxk_..." https://mcp.example.com/<секрет>/
 | `oauth`, `oauth/providers/{name}` | Настройки (`PATCH`), провайдеры (`PUT`, `enable`, `disable`, `DELETE`). Секреты не возвращаются никогда. |
 | `usage/days`, `usage/log`, `overview`, `metrics` | Итоги по дням, последние вызовы, «Обзор» панели, страница «Метрики» (`days`, `clientId`, `inboundId`, `tool`). |
 
+Для новых вызовов инструментов `usage/log` может возвращать в поле `outcome` значения `ToolSucceeded`, `ToolError`, `RpcError` или `ToolUnconfirmed`. Поле `status` содержит HTTP-статус. В счётчиках `toolResults` эндпоинта `metrics` старые вызовы инструментов с исходом `Ok` считаются неподтверждёнными.
+
 ## Ошибки
 
 Ошибки приходят как `application/problem+json`. Текст `detail` тот же, что печатает CLI.

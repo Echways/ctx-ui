@@ -44,7 +44,7 @@ public class ApiUsageTests
         Assert.Equal("echo", line.GetProperty("inbound").GetString());
         Assert.Equal("tools/call", line.GetProperty("method").GetString());
         Assert.Equal("echo", line.GetProperty("tool").GetString());
-        Assert.Equal("Ok", line.GetProperty("outcome").GetString());
+        Assert.Equal("ToolSucceeded", line.GetProperty("outcome").GetString());
         Assert.Equal(200, line.GetProperty("status").GetInt32());
         Assert.True(line.GetProperty("requestBytes").GetInt32() > 0);
         Assert.Equal("2026-10-12", day.GetProperty("day").GetString());
@@ -119,6 +119,7 @@ public class ApiUsageTests
         Assert.Equal(1, narrowed.GetProperty("period").GetProperty("days").GetInt32());
         Assert.Equal("Иванов", narrowed.GetProperty("subject").GetProperty("client").GetString());
         Assert.Equal(1, narrowed.GetProperty("totals").GetProperty("toolCalls").GetInt32());
+        Assert.Equal(1, narrowed.GetProperty("totals").GetProperty("toolResults").GetProperty("succeeded").GetInt32());
         Assert.Equal(0, narrowed.GetProperty("clients").GetArrayLength());
     }
 }

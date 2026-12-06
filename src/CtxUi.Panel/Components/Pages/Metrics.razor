@@ -49,6 +49,11 @@ else
                 <Crumb Kind="@PanelText.Tool" Value="@tool" Code="true"
                        Without="@MetricsAddress.Of(report.Filter with { Tool = null }, report.Period.Days)"/>
             }
+            @if (report.Filter.Method is { } method)
+            {
+                <Crumb Kind="@PanelText.Method" Value="@method" Code="true"
+                       Without="@MetricsAddress.Of(report.Filter with { Method = null }, report.Period.Days)"/>
+            }
             @if (report.Filter.ClientId is { } clientId)
             {
                 <a class="link crumbs-end" href="journal?client=@clientId">@PanelText.ClientJournal</a>
@@ -56,9 +61,10 @@ else
         </nav>
     }
 
-    <Horizon Slots="report.Slots" Length="report.Period.SlotLength"/>
+    <Horizon @key="(report.Period.Days, report.Filter)" Slots="report.Slots" Length="report.Period.SlotLength" OnOpen="slot => OpenSlot(report, slot)"/>
 
-    @if (report.Totals.Calls == 0 && report.RefusalTotal == 0)
+    var hasActivity = report.Totals.Calls > 0 || report.RefusalTotal > 0;
+    @if (!hasActivity)
     {
         <div class="empty">
             <p>@PanelText.MetricsEmpty</p>
@@ -85,13 +91,29 @@ else
                         Second="@string.Format(PanelText.TrafficDetail, Words.Size(report.Totals.RequestBytes), Words.Size(report.Totals.ResponseBytes))"/>
             }
         </div>
+    }
 
-        @if (report.Filter.ClientId is null && report.Filter.Tool is null && report.Funnel.Seen > 0)
+    @if (report.Previous is { } previous && (previous.Calls > 0 || report.Totals.Calls > 0))
+    {
+        <MetricsComparison Current="report.Totals" Previous="previous"/>
+    }
+
+    @if (hasActivity)
+    {
+        @if (report.Filter.ClientId is null && report.Filter.Tool is null && report.Filter.Method is null && report.Funnel.Seen > 0)
         {
             <section class="block">
                 <h2>@PanelText.FunnelTitle</h2>
                 <p class="lead">@PanelText.FunnelLead</p>
                 <Strips Items="FunnelStrips(report.Funnel)" Peak="report.Funnel.Seen" Wide="true"/>
+            </section>
+        }
+
+        @if (report.Totals.ToolCalls > 0)
+        {
+            <section class="block">
+                <h2>@PanelText.ToolResultsTitle</h2>
+                <Strips Items="ToolResultStrips(report.Totals)" Peak="report.Totals.ToolCalls" Wide="true"/>
             </section>
         }
 
@@ -133,7 +155,8 @@ else
         {
             <section class="block">
                 <h2>@PanelText.MethodsTitle</h2>
-                <StatsTable Items="report.Methods" Stats="row => row.Stats" Head="@PanelText.Method">
+                <StatsTable Items="report.Methods" Stats="row => row.Stats" Head="@PanelText.Method"
+                            OnPick="@((MethodStats row) => Narrow(report, report.Filter with { Method = row.Method }))">
                     <Label><code>@context.Method</code></Label>
                 </StatsTable>
             </section>
@@ -173,7 +196,7 @@ else
             <section class="block">
                 <h2>@PanelText.ErrorsTitle</h2>
                 <ErrorTable Items="report.Errors"
-                            OnPick="@((ErrorGroup error) => Narrow(report, report.Filter with { InboundId = error.InboundId, Tool = error.Tool }))"/>
+                            JournalLink="error => ErrorLink(report, error)"/>
             </section>
         }
 
@@ -201,6 +224,7 @@ else
 @code {
     private MetricsReport? _report;
     private DateTimeOffset? _loadedAt;
+    private int _load;
 
     [SupplyParameterFromQuery(Name = "days")]
     private string? Days { get; set; }
@@ -214,6 +238,9 @@ else
     [SupplyParameterFromQuery(Name = "tool")]
     private string? Tool { get; set; }
 
+    [SupplyParameterFromQuery(Name = "method")]
+    private string? Method { get; set; }
+
     protected override Task OnParametersSetAsync()
     {
         return LoadAsync();
@@ -221,14 +248,20 @@ else
 
     private async Task LoadAsync()
     {
-        var filter = new MetricsFilter(Id(ClientId), Id(InboundId), string.IsNullOrEmpty(Tool) ? null : Tool);
+        var filter = new MetricsFilter(Id(ClientId), Id(InboundId),
+            string.IsNullOrEmpty(Tool) ? null : Tool, string.IsNullOrEmpty(Method) ? null : Method);
         int? days = int.TryParse(Days, CultureInfo.InvariantCulture, out var asked) ? asked : null;
-        _report = await Backend.ReadAsync(services =>
+        var load = ++_load;
+        var report = await Backend.ReadAsync(services =>
         {
             var metrics = services.GetRequiredService<MetricsService>();
             return metrics.LoadAsync(filter, metrics.Periods.Any(period => period.Days == days) ? days : null);
         });
-        _loadedAt = Clock.GetUtcNow();
+        if (load == _load)
+        {
+            _report = report;
+            _loadedAt = Clock.GetUtcNow();
+        }
     }
 
     private static Guid? Id(string? value)
@@ -239,6 +272,22 @@ else
     private void Narrow(MetricsReport report, MetricsFilter filter)
     {
         Navigation.NavigateTo(MetricsAddress.Of(filter, report.Period.Days));
+    }
+
+    private void OpenSlot(MetricsReport report, Slot slot)
+    {
+        var end = slot.Start + report.Period.SlotLength;
+        var filter = report.Filter;
+        Navigation.NavigateTo(JournalAddress.Of(new UsageFilter(
+            filter.ClientId, filter.InboundId, From: slot.Start, Until: end < report.Until ? end : report.Until,
+            Method: filter.Method, Tool: filter.Tool)));
+    }
+
+    private static string ErrorLink(MetricsReport report, ErrorGroup error)
+    {
+        return JournalAddress.Of(new UsageFilter(
+            report.Filter.ClientId, error.InboundId, error.Outcome, report.From, report.Until,
+            error.Method, error.Tool, error.Status, error.Method == UsageRecord.ToolsCall && error.Tool is null));
     }
 
     private static string PeriodName(int days)
@@ -266,6 +315,19 @@ else
     private static Strip Step(string label, int clients, int seen)
     {
         return new Strip(label, clients, $"{Words.Number(clients)} · {Words.Share(seen == 0 ? 0 : (double)clients / seen)}");
+    }
+
+    private static List<Strip> ToolResultStrips(CallStats stats)
+    {
+        var results = stats.ToolResults;
+        return
+        [
+            Step(PanelText.ToolResultSucceeded, results.Succeeded, stats.ToolCalls),
+            Step(PanelText.ToolResultFailed, results.ToolErrors, stats.ToolCalls),
+            Step(PanelText.ToolResultRpcError, results.RpcErrors, stats.ToolCalls),
+            Step(PanelText.ToolResultUnconfirmed, results.Unconfirmed, stats.ToolCalls),
+            Step(PanelText.ToolResultTransport, stats.ToolCalls - results.Total, stats.ToolCalls)
+        ];
     }
 
     private static List<Strip> RefusalStrips(IEnumerable<RefusalCount> refusals)

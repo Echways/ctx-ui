@@ -127,6 +127,14 @@ and data stay; `update` starts the service again.
 
 ### Upgrade
 
+Click the version below the panel name to check for a stable release.
+On installations managed by the ctx-ui systemd installer, choose **Start update**
+to download and verify the release archive and restart the service. Settings and
+data are kept. Reopen the panel after the restart to see the new version. If
+the version stays the same, check `sudo journalctl -u 'ctx-ui-update@*'`. An
+existing installation needs one upgrade via the command below to add the
+systemd update service. Docker installations show the release link.
+
 ```bash
 sudo ctx-ui update           # latest release
 sudo ctx-ui update 0.1.4     # specific version

@@ -76,6 +76,32 @@ mkdir "$dist/v0.0.2"
 cp "$dist/$second" "$dist/v0.0.2/"
 sed 's/^default_version=.*/default_version="0.0.2"/' "$root/deploy/linux/install.sh" > "$dist/v0.0.2/install.sh"
 (cd "$dist/v0.0.2" && sha256sum "$second" install.sh > SHA256SUMS)
+third="ctx-ui-0.0.3-linux-$arch.tar.gz"
+echo 0.0.3 > "$dist/next/ctx-ui/VERSION"
+tar -C "$dist/next" -czf "$dist/$third" ctx-ui
+mkdir -p "$dist/v0.0.3" "$dist/bin"
+mv "$dist/$third" "$dist/v0.0.3/"
+(cd "$dist/v0.0.3" && sha256sum "$third" > SHA256SUMS)
+cat > "$dist/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+case "${!#}" in
+    https://github.com/Echways/ctx-ui/releases/latest)
+        printf '%s' 'https://github.com/Echways/ctx-ui/releases/tag/v0.0.3'
+        ;;
+    https://github.com/Echways/ctx-ui/releases/download/v0.0.3/*)
+        url="${!#}"
+        exec /usr/bin/curl "${@:1:$#-1}" "file:///dist/v0.0.3/${url##*/}"
+        ;;
+    *)
+        exec /usr/bin/curl "$@"
+        ;;
+esac
+EOF
+chmod +x "$dist/bin/curl"
+rm "$dist/next/ctx-ui/ctx-ui.sh"
+tar -C "$dist/next" -czf "$dist/broken.tar.gz" ctx-ui
 cp "$root/deploy/linux/install.sh" "$dist/install-unstamped.sh"
 mkdir "$dist/tampered"
 cp "$dist/SHA256SUMS" "$dist/$first" "$dist/tampered/"
@@ -208,18 +234,49 @@ check "client survives the upgrade" status_becomes 502 -H "Authorization: Bearer
 check "panel address survives the upgrade" contains "$panel" "$(in_box sh -c 'cd / && ctx-ui admin path' 2>&1)"
 check "login form is served after the upgrade" equals 200 "$(panel_status "${path}login")"
 
+echo "== panel update"
+check "the installer enables the update socket" equals active "$(in_box systemctl is-active ctx-ui-update.socket || true)"
+check "the running service owns the update socket" equals ctx-ui "$(in_box stat -c %U /run/ctx-ui-update.sock || true)"
+in_box mkdir -p /etc/systemd/system/ctx-ui-update@.service.d
+in_box sh -c 'printf "%s\n" "[Service]" "Environment=PATH=/dist/bin:/usr/bin:/usr/sbin" > /etc/systemd/system/ctx-ui-update@.service.d/test.conf'
+in_box systemctl daemon-reload
+in_box runuser -u ctx-ui -- curl --silent --max-time 1 --unix-socket /run/ctx-ui-update.sock http://localhost/ || true
+panel_update_finishes() {
+    for _ in $(seq 1 50); do
+        if [ "$(in_box ctx-ui version)" = 0.0.3 ] &&
+            in_box systemctl is-active --quiet ctx-ui &&
+            in_box curl -fs http://127.0.0.1:8080/healthz > /dev/null &&
+            [ -z "$(in_box systemctl list-units --state=activating --no-legend 'ctx-ui-update@*.service')" ]; then
+            return 0
+        fi
+        sleep 0.5
+    done
+    in_box journalctl -u 'ctx-ui-update@*' -n 30 --no-pager
+    return 1
+}
+check "the panel request installs the newer release through the socket" panel_update_finishes
+check "the client survives a panel upgrade" status_becomes 502 -H "Authorization: Bearer $token"
+check "the panel address survives a panel upgrade" contains "$panel" "$(in_box ctx-ui admin path)"
+in_box rm /etc/systemd/system/ctx-ui-update@.service.d/test.conf
+in_box systemctl daemon-reload
+
 echo "== reinstall"
-output="$(in_box bash /dist/install.sh --archive "/dist/$second" --public-url https://other.example.com 2>&1)" || true
-check "archive is installed over the same version" contains "ctx-ui 0.0.2 is installed and running." "$output"
+output="$(in_box bash /dist/install.sh --archive "/dist/v0.0.3/$third" --public-url https://other.example.com 2>&1)" || true
+check "archive is installed over the same version" contains "ctx-ui 0.0.3 is installed and running." "$output"
 check "installer says settings were kept" contains "new values were not applied" "$output"
 check "settings stay untouched" contains "CtxUi__PublicUrl=https://mcp.example.com" "$(in_box cat /etc/ctx-ui/ctx-ui.env)"
 
 output="$(in_box bash /dist/install.sh --archive /dist/SHA256SUMS 2>&1)" && code=0 || code=$?
 check "refused archive leaves the service running" equals "1 active" "$code $(in_box systemctl is-active ctx-ui)"
 
+output="$(in_box bash /dist/install.sh --archive /dist/broken.tar.gz 2>&1)" && code=0 || code=$?
+check "failed installation restores the previous release" contains "previous release was restored" "$output"
+check "rollback leaves the previous version running" equals "1 0.0.3 active" "$code $(in_box ctx-ui version) $(in_box systemctl is-active ctx-ui)"
+
 echo "== uninstall"
 in_box bash /dist/install.sh --uninstall > /dev/null 2>&1 || true
 check "program is removed" equals "" "$(in_box sh -c 'ls -d /opt/ctx-ui /usr/local/bin/ctx-ui /etc/systemd/system/ctx-ui.service 2>/dev/null' || true)"
+check "the update socket is removed" equals "" "$(in_box systemctl list-unit-files ctx-ui-update.socket --no-legend || true)"
 check "data and settings stay" equals "/etc/ctx-ui/ctx-ui.env /var/lib/ctx-ui/ctx-ui.db" \
     "$(in_box sh -c 'ls /etc/ctx-ui/ctx-ui.env /var/lib/ctx-ui/ctx-ui.db' | tr '\n' ' ' | sed 's/ $//')"
 in_box bash /dist/install.sh --uninstall --purge > /dev/null 2>&1 || true

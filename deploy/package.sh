@@ -30,7 +30,7 @@ for arch in x64 arm64; do
     dotnet publish "$root/src/CtxUi.Server" -c Release -r "linux-$arch" --self-contained \
         -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none \
         -p:Version="$version" -o "$stage"
-    cp "$root/LICENSE" "$root/deploy/linux/ctx-ui.sh" "$root/deploy/linux/ctx-ui.service" "$stage/"
+    cp "$root/LICENSE" "$root/deploy/linux/"{ctx-ui.sh,ctx-ui.service,ctx-ui-update.socket,ctx-ui-update@.service,install.sh} "$stage/"
     echo "$version" > "$stage/VERSION"
     chmod 755 "$stage/ctx-ui" "$stage/ctx-ui.sh"
     pack "$work/$arch" "ctx-ui-$version-linux-$arch.tar.gz"

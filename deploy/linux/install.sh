@@ -10,8 +10,10 @@ env_file="$config_dir/ctx-ui.env"
 data_dir="/var/lib/ctx-ui"
 wrapper="/usr/local/bin/ctx-ui"
 unit="/etc/systemd/system/ctx-ui.service"
+update_unit="/etc/systemd/system/ctx-ui-update"
 url_pattern='^https?://[][A-Za-z0-9._~:/@%-]+$'
 work=""
+stage=""
 
 fail() {
     echo "ctx-ui: $*" >&2
@@ -23,12 +25,14 @@ usage() {
 Installs ctx-ui.
 
   install.sh [--public-url <address>] [--listen <address>] [--version <version>] [--archive <file>]
+  install.sh --latest
   install.sh --uninstall [--purge]
 
   --public-url  external gateway address, the start of every client address
   --listen      address the service listens on
   --version     release version without the leading v
   --archive     local archive instead of a download, installed even over the same version
+  --latest      upgrade an existing installation to the latest stable release
   --uninstall   remove the program, the service and the ctx-ui command
   --purge       with --uninstall, also remove settings, data and the user
 
@@ -40,6 +44,13 @@ EOF
 cleanup() {
     if [ -n "$work" ]; then
         rm -rf "$work"
+    fi
+    if [ -n "$stage" ]; then
+        if [ -d "$stage/previous" ]; then
+            echo "Previous installation is in $stage/previous" >&2
+        else
+            rm -rf "$stage"
+        fi
     fi
 }
 
@@ -74,8 +85,8 @@ download() {
     local base="${CTX_UI_DOWNLOAD_URL:-https://github.com/$repo/releases/download/v$version}"
 
     echo "Downloading $name" >&2
-    curl -fsSL -o "$work/$name" "$base/$name" || fail "failed to download $base/$name"
-    curl -fsSL -o "$work/SHA256SUMS" "$base/SHA256SUMS" || fail "failed to download $base/SHA256SUMS"
+    curl -fsSL --max-time 300 -o "$work/$name" "$base/$name" || fail "failed to download $base/$name"
+    curl -fsSL --max-time 30 -o "$work/SHA256SUMS" "$base/SHA256SUMS" || fail "failed to download $base/SHA256SUMS"
     if ! (cd "$work" && grep -F "  $name" SHA256SUMS | sha256sum -c --status -); then
         fail "checksum of $name does not match, installation aborted"
     fi
@@ -120,9 +131,12 @@ probe_url() {
 }
 
 wait_ready() {
-    local url="$1"
+    local url="$1" endpoint="$2" flags=(-s)
+    if [ "$endpoint" = /healthz ]; then
+        flags+=(-f)
+    fi
     for _ in $(seq 1 30); do
-        if curl -s -o /dev/null --max-time 2 "$url/"; then
+        if curl "${flags[@]}" -o /dev/null --max-time 2 "$url$endpoint"; then
             return 0
         fi
         sleep 1
@@ -133,8 +147,8 @@ wait_ready() {
 remove() {
     local purge="$1"
 
-    systemctl disable --now ctx-ui > /dev/null 2>&1 || true
-    rm -f "$unit" "$wrapper"
+    systemctl disable --now ctx-ui-update.socket ctx-ui > /dev/null 2>&1 || true
+    rm -f "$unit" "$update_unit.socket" "$update_unit@.service" "$wrapper"
     rm -rf "$home"
     systemctl daemon-reload
 
@@ -149,11 +163,86 @@ remove() {
     fi
 }
 
+install_units() {
+    install -m 755 "$home/ctx-ui.sh" "$wrapper" &&
+        install -m 644 "$home/ctx-ui.service" "$unit" || return 1
+
+    if [ -f "$home/ctx-ui-update.socket" ] && [ -f "$home/ctx-ui-update@.service" ]; then
+        install -m 644 "$home/ctx-ui-update.socket" "$update_unit.socket" &&
+            install -m 644 "$home/ctx-ui-update@.service" "$update_unit@.service" &&
+            systemctl daemon-reload &&
+            systemctl enable --now ctx-ui-update.socket > /dev/null 2>&1 || return 1
+    else
+        systemctl disable --now ctx-ui-update.socket > /dev/null 2>&1 || true
+        rm -f "$update_unit.socket" "$update_unit@.service" &&
+            systemctl daemon-reload || return 1
+    fi
+}
+
+activate() {
+    local endpoint="$1"
+    install_units &&
+        systemctl enable ctx-ui > /dev/null 2>&1 &&
+        systemctl restart ctx-ui &&
+        wait_ready "$(probe_url)" "$endpoint"
+}
+
+replace_installation() {
+    local endpoint="$1"
+    stage="$(mktemp -d /opt/.ctx-ui.XXXXXX)"
+    mv "$work/ctx-ui" "$stage/next"
+    chown -R root:root "$stage/next"
+    chmod 755 "$stage/next" "$stage/next/ctx-ui"
+
+    if [ -d "$home" ]; then
+        mv -T "$home" "$stage/previous"
+    fi
+    if mv -T "$stage/next" "$home" && activate "$endpoint"; then
+        rm -rf "$stage/previous"
+        return 0
+    fi
+
+    journalctl -u ctx-ui -n 30 --no-pager >&2 || true
+    if [ -d "$stage/previous" ]; then
+        systemctl stop ctx-ui || fail "could not stop the failed release"
+        if [ -d "$home" ]; then
+            mv -T "$home" "$stage/failed" || fail "could not move the failed release"
+        fi
+        if mv -T "$stage/previous" "$home" &&
+            install_units &&
+            systemctl restart ctx-ui &&
+            wait_ready "$(probe_url)" /; then
+            fail "the update failed and the previous release was restored"
+        fi
+        fail "the update failed and the previous release could not restart"
+    fi
+    fail "the service could not start"
+}
+
+latest_version() {
+    local prefix="https://github.com/$repo/releases/tag/v" url version
+    url="$(curl -fsSL --proto '=https' --max-time 30 -o /dev/null -w '%{url_effective}' \
+        "https://github.com/$repo/releases/latest")" || fail "could not find the latest release"
+    version="${url#"$prefix"}"
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "unexpected latest release URL: $url"
+    echo "$version"
+}
+
+newer_than() {
+    local latest="$1" current="$2" base="${2%%-*}"
+    [[ "$base" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "unexpected installed version: $current"
+    if [ "$latest" = "$base" ]; then
+        [ "$current" != "$base" ]
+    else
+        [ "$(printf '%s\n' "$latest" "$base" | sort -V | tail -n 1)" = "$latest" ]
+    fi
+}
+
 main() {
     local public_url="${CTX_UI_PUBLIC_URL:-}"
     local listen="${CTX_UI_LISTEN:-}"
     local version="${CTX_UI_VERSION:-$default_version}"
-    local archive="" uninstall=0 purge=0 previous="" arch
+    local archive="" uninstall=0 purge=0 latest=0 previous="" endpoint=/ arch
 
     while [ $# -gt 0 ]; do
         case "$1" in
@@ -168,6 +257,10 @@ main() {
                     --archive) archive="$2" ;;
                 esac
                 shift 2
+                ;;
+            --latest)
+                latest=1
+                shift
                 ;;
             --uninstall)
                 uninstall=1
@@ -194,6 +287,9 @@ main() {
         fail "systemd is required; without it install with Docker, see docs/en/install.md"
     fi
 
+    exec 9>/run/ctx-ui-install.lock
+    flock -n 9 || fail "another installation or removal is in progress"
+
     if [ "$uninstall" -eq 1 ]; then
         remove "$purge"
         return 0
@@ -207,6 +303,19 @@ main() {
             fail "command not found: $tool"
         fi
     done
+
+    if [ "$latest" -eq 1 ]; then
+        [ -z "$archive$public_url$listen" ] || fail "--latest only updates an existing service"
+        [ -f "$home/VERSION" ] && [ -f "$env_file" ] || fail "no existing service to update"
+        unset CTX_UI_DOWNLOAD_URL
+        endpoint=/healthz
+        version="$(latest_version)"
+        if ! newer_than "$version" "$(cat "$home/VERSION")"; then
+            systemctl is-active --quiet ctx-ui || fail "ctx-ui is up to date but the service is inactive"
+            echo "ctx-ui is already up to date."
+            return 0
+        fi
+    fi
 
     arch="$(detect_arch)"
     work="$(mktemp -d)"
@@ -231,6 +340,9 @@ main() {
     if [ ! -f "$work/ctx-ui/ctx-ui" ] || [ ! -f "$work/ctx-ui/VERSION" ]; then
         fail "archive $archive does not look like a ctx-ui release"
     fi
+    if [ "$latest" -eq 1 ] && [ "$(cat "$work/ctx-ui/VERSION")" != "$version" ]; then
+        fail "release archive does not match $version"
+    fi
     version="$(cat "$work/ctx-ui/VERSION")"
 
     if [ -f "$home/VERSION" ]; then
@@ -250,21 +362,7 @@ main() {
         configure "$public_url" "$listen"
     fi
 
-    rm -rf "$home"
-    mv "$work/ctx-ui" "$home"
-    chown -R root:root "$home"
-    chmod 755 "$home" "$home/ctx-ui"
-    install -m 755 "$home/ctx-ui.sh" "$wrapper"
-    install -m 644 "$home/ctx-ui.service" "$unit"
-
-    systemctl daemon-reload
-    systemctl enable ctx-ui > /dev/null 2>&1
-    systemctl restart ctx-ui
-
-    if ! wait_ready "$(probe_url)"; then
-        journalctl -u ctx-ui -n 30 --no-pager >&2 || true
-        fail "the service did not answer at $(probe_url) within 30 seconds, see the log above"
-    fi
+    replace_installation "$endpoint"
 
     if [ -n "$previous" ] && [ "$previous" != "$version" ]; then
         echo "ctx-ui updated from $previous to $version and running."

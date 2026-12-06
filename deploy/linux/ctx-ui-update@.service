@@ -1,0 +1,10 @@
+[Unit]
+Description=Install the latest stable ctx-ui release
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=10min
+StandardInput=null
+ExecStart=/usr/bin/bash /opt/ctx-ui/install.sh --latest

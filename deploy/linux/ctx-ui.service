@@ -2,13 +2,14 @@
 Description=ctx-ui MCP gateway
 Documentation=https://github.com/Echways/ctx-ui
 After=network-online.target
-Wants=network-online.target
+Wants=network-online.target ctx-ui-update.socket
 
 [Service]
 Type=simple
 User=ctx-ui
 Group=ctx-ui
 WorkingDirectory=/opt/ctx-ui
+Environment=CtxUi__SystemdUpdates=true
 EnvironmentFile=/etc/ctx-ui/ctx-ui.env
 ExecStart=/opt/ctx-ui/ctx-ui
 Restart=on-failure

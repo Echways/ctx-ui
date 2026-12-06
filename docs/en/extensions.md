@@ -206,6 +206,19 @@ Register services in `context.Services`, including `AddHostedService`.
 CtxUi__Extensions__acme-reports__Url=https://reports.example.com
 ```
 
+### Version checks
+
+Register `Enfilade.IVersionUpdates` in `context.Services` to replace the
+source queried when an administrator clicks the version under the panel name.
+
+```csharp
+context.Services.AddScoped<IVersionUpdates, MyVersionUpdates>();
+```
+
+The provider receives the displayed ctx-ui version. Return `null` when there
+is no update, or a `VersionUpdate` with the latest version and its release
+notes URL. An optional install callback should check the caller’s permission.
+
 ### Endpoints
 
 ```csharp

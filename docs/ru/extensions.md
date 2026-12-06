@@ -205,6 +205,20 @@ await data.RemoveInboundAsync("built");
 CtxUi__Extensions__acme-reports__Url=https://reports.example.com
 ```
 
+### Проверка обновлений
+
+Зарегистрируйте `Enfilade.IVersionUpdates` в `context.Services`, чтобы
+подставить свой источник для проверки по нажатию на версию панели.
+
+```csharp
+context.Services.AddScoped<IVersionUpdates, MyVersionUpdates>();
+```
+
+Провайдер получает версию ctx-ui, которую показывает панель. Верните `null`,
+если обновлений нет, или `VersionUpdate` с новой версией и ссылкой на её
+описание. Если добавляете обработчик установки, проверяйте права пользователя
+внутри него.
+
 ### Эндпоинты
 
 ```csharp

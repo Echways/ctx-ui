@@ -7,6 +7,7 @@ env_file="$config_dir/ctx-ui.env"
 data_dir=/var/lib/ctx-ui
 wrapper=/usr/local/bin/ctx-ui
 unit=/etc/systemd/system/ctx-ui.service
+update_unit=/etc/systemd/system/ctx-ui-update
 user=ctx-ui
 repo=Echways/ctx-ui
 installer=""
@@ -20,6 +21,11 @@ require_root() {
     if [ "$(id -u)" -ne 0 ]; then
         fail "root privileges required, run with sudo"
     fi
+}
+
+lock_installation() {
+    exec 9>/run/ctx-ui-install.lock
+    flock -n 9 || fail "another installation or service operation is in progress"
 }
 
 update() {
@@ -45,6 +51,7 @@ update() {
 down() {
     require_root
     [ $# -eq 0 ] || fail "usage: ctx-ui down"
+    lock_installation
     systemctl disable --now --quiet ctx-ui
     echo "ctx-ui is stopped and will not start at boot. Start it again with: sudo ctx-ui up"
 }
@@ -52,6 +59,7 @@ down() {
 up() {
     require_root
     [ $# -eq 0 ] || fail "usage: ctx-ui up"
+    lock_installation
     systemctl enable --now --quiet ctx-ui
     echo "ctx-ui is running."
 }
@@ -82,8 +90,9 @@ uninstall() {
         [ "$answer" = yes ] || fail "removal cancelled"
     fi
 
-    systemctl disable --now --quiet ctx-ui > /dev/null 2>&1 || true
-    rm -f "$unit" "$wrapper"
+    lock_installation
+    systemctl disable --now --quiet ctx-ui-update.socket ctx-ui > /dev/null 2>&1 || true
+    rm -f "$unit" "$update_unit.socket" "$update_unit@.service" "$wrapper"
     rm -rf "$home"
     systemctl daemon-reload
 

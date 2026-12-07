@@ -84,6 +84,9 @@ public static partial class PanelServices
             shell.SignOutPath = "logout";
             shell.AutoRefreshInterval = panel.Value.AutoRefreshInterval;
         });
+        services.AddSingleton(new SystemdUpdateRequest(section.GetValue<bool>("SystemdUpdates")));
+        services.AddHttpClient<CtxUiVersionUpdates>(client => client.Timeout = TimeSpan.FromSeconds(10));
+        services.AddScoped<IVersionUpdates>(provider => provider.GetRequiredService<CtxUiVersionUpdates>());
         var layout = CreateLayout();
         extend(layout);
         layout.Apply(services.AddEnfilade()
@@ -107,6 +110,7 @@ public static partial class PanelServices
     public static WebApplication MapCtxUiPanel(this WebApplication app)
     {
         app.MapEnfilade();
+        app.MapVersionUpdate();
         return app;
     }
 

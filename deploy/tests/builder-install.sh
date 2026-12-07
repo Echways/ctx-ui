@@ -459,7 +459,8 @@ check "ctx-ui is active" equals active "$(in_box systemctl is-active ctx-ui)"
 check "ctx-ui is healthy" in_box sh -c 'cd / && ctx-ui health'
 check "the extension endpoint is gone" equals 302 "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $key" "${panel_path}extensions/builder/servers")"
 check "a second remove succeeds" in_box bash /dist/release/builder-install.sh --remove
-in_box bash /dist/install.sh --uninstall --purge > /dev/null 2>&1 || true
+in_box bash /dist/install.sh --uninstall --purge
+check "uninstall stops the systemd ctx-ui service" equals inactive "$(in_box systemctl show -p ActiveState --value ctx-ui)"
 remove_builder_objects
 
 echo "== docker: stack"
@@ -474,7 +475,7 @@ services:
       - "18443:443"
 YAML
 chmod -R a+rX "$stack"
-stack_compose -f "$stack/compose.yaml" -f "$stack/test.yaml" up -d > /dev/null 2>&1
+stack_compose -f "$stack/compose.yaml" -f "$stack/test.yaml" up -d
 panel_container="$(stack_compose -f "$stack/compose.yaml" -f "$stack/test.yaml" ps -q ctx-ui)"
 panel_healthy() {
     docker inspect -f '{{.State.Health.Status}}' "$panel_container"

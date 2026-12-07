@@ -147,7 +147,8 @@ wait_ready() {
 remove() {
     local purge="$1"
 
-    systemctl disable --now ctx-ui-update.socket ctx-ui > /dev/null 2>&1 || true
+    systemctl disable --now ctx-ui-update.socket > /dev/null 2>&1 || true
+    systemctl disable --now ctx-ui > /dev/null 2>&1 || true
     rm -f "$unit" "$update_unit.socket" "$update_unit@.service" "$wrapper"
     rm -rf "$home"
     systemctl daemon-reload

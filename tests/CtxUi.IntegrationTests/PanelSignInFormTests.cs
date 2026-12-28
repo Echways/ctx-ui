@@ -15,7 +15,8 @@ public class PanelSignInFormTests
 
         await session.FillLoginAsync("root", "not-the-password-1234");
 
-        await Expect(page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Неверный логин или пароль");
+        await Expect(page.Locator(".entrance-top").GetByRole(AriaRole.Alert))
+            .ToContainTextAsync("Неверный логин или пароль");
         await Expect(page.GetByLabel("Логин")).ToHaveValueAsync("root");
         await Expect(page.GetByRole(AriaRole.Navigation)).ToHaveCountAsync(0);
 

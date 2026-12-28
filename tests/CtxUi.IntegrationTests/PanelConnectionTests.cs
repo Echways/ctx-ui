@@ -246,11 +246,10 @@ public class PanelConnectionTests
         await Row(page, "Иванов").GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Подключение" })
             .ClickAsync();
 
-        await Dialog(page).GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Скопировать токен" })
-            .ClickAsync();
-        await Expect(
-                Dialog(page).GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Скопировать токен" }))
-            .ToHaveTextAsync("Скопировано");
+        var copyToken = Dialog(page).GetByRole(AriaRole.Button,
+            new LocatorGetByRoleOptions { Name = "Скопировать токен" });
+        await copyToken.ClickAsync();
+        await Expect(copyToken.GetByText("Скопировано", new() { Exact = true })).ToHaveCSSAsync("opacity", "1");
         var token = await ClipboardAsync(page);
         await Dialog(page)
             .GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Скопировать адрес learn с токеном" })

@@ -28,3 +28,75 @@ CtxUi.Extensions.PanelConditionalActionEditor<TContext>
 CtxUi.Extensions.PanelConditionalActionEditor<TContext>.AddAction(System.Func<string!>! title, System.Func<CtxUi.Extensions.PanelActionArgs<TContext>!, System.Threading.Tasks.Task!>! run, int order = 0) -> CtxUi.Extensions.PanelEditor!
 CtxUi.Extensions.PanelConditionalActionEditor<TContext>.AddSheet<TSheet>(System.Func<string!>! title, System.Func<TContext, string!>! sheetTitle, int order = 0) -> CtxUi.Extensions.PanelEditor!
 const CtxUi.Extensions.PanelSections.PublicUrls = "public-urls" -> string!
+CtxUi.Extensions.CabinetAccess
+CtxUi.Extensions.CabinetAccess.Active = 0 -> CtxUi.Extensions.CabinetAccess
+CtxUi.Extensions.CabinetAccess.Disabled = 1 -> CtxUi.Extensions.CabinetAccess
+CtxUi.Extensions.CabinetAccess.Exhausted = 3 -> CtxUi.Extensions.CabinetAccess
+CtxUi.Extensions.CabinetAccess.Expired = 2 -> CtxUi.Extensions.CabinetAccess
+CtxUi.Extensions.CabinetContext
+CtxUi.Extensions.CabinetContext.<Clone>$() -> CtxUi.Extensions.CabinetContext!
+CtxUi.Extensions.CabinetContext.CabinetContext(CtxUi.Extensions.CabinetIdentity! Identity, CtxUi.Extensions.CabinetProfile! Profile) -> void
+CtxUi.Extensions.CabinetContext.Deconstruct(out CtxUi.Extensions.CabinetIdentity! Identity, out CtxUi.Extensions.CabinetProfile! Profile) -> void
+CtxUi.Extensions.CabinetContext.Equals(CtxUi.Extensions.CabinetContext? other) -> bool
+CtxUi.Extensions.CabinetContext.Identity.get -> CtxUi.Extensions.CabinetIdentity!
+CtxUi.Extensions.CabinetContext.Identity.init -> void
+CtxUi.Extensions.CabinetContext.Profile.get -> CtxUi.Extensions.CabinetProfile!
+CtxUi.Extensions.CabinetContext.Profile.init -> void
+CtxUi.Extensions.CabinetIdentity
+CtxUi.Extensions.CabinetIdentity.<Clone>$() -> CtxUi.Extensions.CabinetIdentity!
+CtxUi.Extensions.CabinetIdentity.CabinetIdentity(string! Issuer, string! Subject) -> void
+CtxUi.Extensions.CabinetIdentity.Deconstruct(out string! Issuer, out string! Subject) -> void
+CtxUi.Extensions.CabinetIdentity.Equals(CtxUi.Extensions.CabinetIdentity? other) -> bool
+CtxUi.Extensions.CabinetIdentity.Issuer.get -> string!
+CtxUi.Extensions.CabinetIdentity.Issuer.init -> void
+CtxUi.Extensions.CabinetIdentity.Subject.get -> string!
+CtxUi.Extensions.CabinetIdentity.Subject.init -> void
+CtxUi.Extensions.CabinetProfile
+CtxUi.Extensions.CabinetProfile.<Clone>$() -> CtxUi.Extensions.CabinetProfile!
+CtxUi.Extensions.CabinetProfile.Access.get -> CtxUi.Extensions.CabinetAccess
+CtxUi.Extensions.CabinetProfile.Access.init -> void
+CtxUi.Extensions.CabinetProfile.CabinetProfile(System.Guid Id, string! Name, CtxUi.Extensions.CabinetAccess Access, System.DateTimeOffset? ExpiresAt, int? RatePerMinute, int? MaxConcurrency, int? QuotaCalls, int? MaxDevices, bool DirectKey, long UsedCalls, System.DateTimeOffset? QuotaResetsAt) -> void
+CtxUi.Extensions.CabinetProfile.Deconstruct(out System.Guid Id, out string! Name, out CtxUi.Extensions.CabinetAccess Access, out System.DateTimeOffset? ExpiresAt, out int? RatePerMinute, out int? MaxConcurrency, out int? QuotaCalls, out int? MaxDevices, out bool DirectKey, out long UsedCalls, out System.DateTimeOffset? QuotaResetsAt) -> void
+CtxUi.Extensions.CabinetProfile.DirectKey.get -> bool
+CtxUi.Extensions.CabinetProfile.DirectKey.init -> void
+CtxUi.Extensions.CabinetProfile.Equals(CtxUi.Extensions.CabinetProfile? other) -> bool
+CtxUi.Extensions.CabinetProfile.ExpiresAt.get -> System.DateTimeOffset?
+CtxUi.Extensions.CabinetProfile.ExpiresAt.init -> void
+CtxUi.Extensions.CabinetProfile.Id.get -> System.Guid
+CtxUi.Extensions.CabinetProfile.Id.init -> void
+CtxUi.Extensions.CabinetProfile.MaxConcurrency.get -> int?
+CtxUi.Extensions.CabinetProfile.MaxConcurrency.init -> void
+CtxUi.Extensions.CabinetProfile.MaxDevices.get -> int?
+CtxUi.Extensions.CabinetProfile.MaxDevices.init -> void
+CtxUi.Extensions.CabinetProfile.Name.get -> string!
+CtxUi.Extensions.CabinetProfile.Name.init -> void
+CtxUi.Extensions.CabinetProfile.QuotaCalls.get -> int?
+CtxUi.Extensions.CabinetProfile.QuotaCalls.init -> void
+CtxUi.Extensions.CabinetProfile.QuotaResetsAt.get -> System.DateTimeOffset?
+CtxUi.Extensions.CabinetProfile.QuotaResetsAt.init -> void
+CtxUi.Extensions.CabinetProfile.RatePerMinute.get -> int?
+CtxUi.Extensions.CabinetProfile.RatePerMinute.init -> void
+CtxUi.Extensions.CabinetProfile.UsedCalls.get -> long
+CtxUi.Extensions.CabinetProfile.UsedCalls.init -> void
+CtxUi.Extensions.CabinetRoutes
+CtxUi.Extensions.CabinetRoutes.MapGet(string! pattern, System.Func<CtxUi.Extensions.CabinetContext!, Microsoft.AspNetCore.Http.HttpContext!, System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult!>!>! handler) -> void
+CtxUi.Extensions.CabinetRoutes.MapPage<TPage>(string! pattern) -> void
+CtxUi.Extensions.CabinetRoutes.MapPost(string! pattern, System.Func<CtxUi.Extensions.CabinetContext!, Microsoft.AspNetCore.Http.HttpContext!, System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult!>!>! handler) -> void
+CtxUi.Extensions.ICabinetBinding
+CtxUi.Extensions.ICabinetBinding.ResolveAsync(CtxUi.Extensions.CabinetIdentity! identity, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Guid?>!
+CtxUi.Extensions.IPanelExtension.MapCabinet(CtxUi.Extensions.CabinetRoutes! routes) -> void
+override CtxUi.Extensions.CabinetContext.Equals(object? obj) -> bool
+override CtxUi.Extensions.CabinetContext.GetHashCode() -> int
+override CtxUi.Extensions.CabinetContext.ToString() -> string!
+override CtxUi.Extensions.CabinetIdentity.Equals(object? obj) -> bool
+override CtxUi.Extensions.CabinetIdentity.GetHashCode() -> int
+override CtxUi.Extensions.CabinetIdentity.ToString() -> string!
+override CtxUi.Extensions.CabinetProfile.Equals(object? obj) -> bool
+override CtxUi.Extensions.CabinetProfile.GetHashCode() -> int
+override CtxUi.Extensions.CabinetProfile.ToString() -> string!
+static CtxUi.Extensions.CabinetContext.operator !=(CtxUi.Extensions.CabinetContext? left, CtxUi.Extensions.CabinetContext? right) -> bool
+static CtxUi.Extensions.CabinetContext.operator ==(CtxUi.Extensions.CabinetContext? left, CtxUi.Extensions.CabinetContext? right) -> bool
+static CtxUi.Extensions.CabinetIdentity.operator !=(CtxUi.Extensions.CabinetIdentity? left, CtxUi.Extensions.CabinetIdentity? right) -> bool
+static CtxUi.Extensions.CabinetIdentity.operator ==(CtxUi.Extensions.CabinetIdentity? left, CtxUi.Extensions.CabinetIdentity? right) -> bool
+static CtxUi.Extensions.CabinetProfile.operator !=(CtxUi.Extensions.CabinetProfile? left, CtxUi.Extensions.CabinetProfile? right) -> bool
+static CtxUi.Extensions.CabinetProfile.operator ==(CtxUi.Extensions.CabinetProfile? left, CtxUi.Extensions.CabinetProfile? right) -> bool

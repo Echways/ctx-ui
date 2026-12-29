@@ -212,7 +212,7 @@ public sealed class ExtensionInstallerTests : IDisposable
             },
             statuses.ToDictionary(pair => pair.Key, pair => pair.Value.State));
         Assert.Contains("/sample", statuses["routes"].Problem, StringComparison.Ordinal);
-        Assert.Contains("3.0", statuses["old"].Problem, StringComparison.Ordinal);
+        Assert.Contains("3.1", statuses["old"].Problem, StringComparison.Ordinal);
     }
 
     [Fact]

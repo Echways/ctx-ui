@@ -521,6 +521,12 @@ svg.hz:focus-visible {
     padding-top: 14px;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+    .cl + .harness-form {
+        animation: appear 180ms ease-out;
+    }
+}
+
 .harness-fields {
     display: flex;
     flex-wrap: wrap;

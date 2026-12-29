@@ -14,7 +14,7 @@
                 @foreach (var days in shown.Periods)
                 {
                     var current = days == shown.Period.Days;
-                    <a href="@MetricsAddress.Of(shown.Filter, days)" class="@(current ? "on" : "")"
+                    <a @key="days" href="@MetricsAddress.Of(shown.Filter, days)"
                        aria-current="@(current ? "page" : null)">@PeriodName(days)</a>
                 }
             </nav>

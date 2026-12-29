@@ -209,7 +209,7 @@
     <value>Duration</value>
   </data>
   <data name="JournalLimit" xml:space="preserve">
-    <value>At most the last {number} {n, plural, one {call} other {calls}} are shown</value>
+    <value>The journal reached its limit of {number} {n, plural, one {call} other {calls}}. Narrow the filters to find older calls.</value>
   </data>
   <data name="ApiDocs" xml:space="preserve">
     <value>API docs</value>
@@ -1076,5 +1076,26 @@ Paste the issuer address, the client ID and the secret here.</value>
   </data>
   <data name="QuarterRpcErrors" xml:space="preserve">
     <value>{n, plural, one {{number} JSON-RPC error} other {{number} JSON-RPC errors}}</value>
+  </data>
+  <data name="AllStates" xml:space="preserve">
+    <value>All states</value>
+  </data>
+  <data name="NoMatchingClients" xml:space="preserve">
+    <value>No clients match the filters.</value>
+  </data>
+  <data name="BackToJournal" xml:space="preserve">
+    <value>Back to journal</value>
+  </data>
+  <data name="ApplyFilters" xml:space="preserve">
+    <value>Apply filters</value>
+  </data>
+  <data name="JournalFromUtc" xml:space="preserve">
+    <value>From (UTC)</value>
+  </data>
+  <data name="JournalUntilUtc" xml:space="preserve">
+    <value>Until (UTC)</value>
+  </data>
+  <data name="JournalInvalidPeriod" xml:space="preserve">
+    <value>The end of the period must be after the start.</value>
   </data>
 </root>

@@ -1,9 +1,9 @@
 @page "/journal"
 @using System.Globalization
+@using Microsoft.AspNetCore.WebUtilities
 @inject PanelLayout Layout
 @inject PanelBackend Backend
 @inject TimeProvider Clock
-@inject ViewerTime Viewer
 @inject NavigationManager Navigation
 
 <PageHead Title="@Layout.TitleOf(PanelSections.Journal)" UpdatedAt="_loadedAt" OnRefresh="LoadAsync">
@@ -44,6 +44,33 @@
 <PageTopBlocks Section="@PanelSections.Journal"/>
 <AutoRefresh OnTick="LoadAsync"/>
 
+<form class="journal-filters" @onsubmit="ApplyFilters" @onsubmit:preventDefault>
+    <label>@PanelText.JournalFromUtc
+        <input class="line" type="datetime-local" step="1" value="@_from" @onchange="e => _from = e.Value?.ToString()"/>
+    </label>
+    <label>@PanelText.JournalUntilUtc
+        <input class="line" type="datetime-local" step="1" value="@_until" @onchange="e => _until = e.Value?.ToString()"/>
+    </label>
+    <label>@PanelText.Tool
+        <input class="line" type="text" list="journal-tools" @bind="_tool" disabled="@_withoutTool"/>
+    </label>
+    <datalist id="journal-tools">
+        @foreach (var tool in ToolSuggestions)
+        {
+            <option value="@tool"></option>
+        }
+    </datalist>
+    <label>HTTP
+        <input class="line" type="number" min="0" max="599" @bind="_status"/>
+    </label>
+    <label class="journal-no-tool"><input type="checkbox" @bind="_withoutTool"/> @PanelText.NoTool</label>
+    <button type="submit" class="btn-k">@PanelText.ApplyFilters</button>
+</form>
+@if (_invalidPeriod)
+{
+    <p class="form-error" role="alert">@PanelText.JournalInvalidPeriod</p>
+}
+
 @if (_filter.From is not null || _filter.Until is not null || _filter.Method is not null ||
      _filter.Tool is not null || _filter.WithoutTool || _filter.Status is not null)
 {
@@ -83,6 +110,10 @@ else if (_lines.Count == 0)
 }
 else
 {
+    @if (_lines.Count == Shown)
+    {
+        <p class="tail" role="status">@Words.Count(PanelText.JournalLimit, Shown)</p>
+    }
     <MudTable Items="_lines" Elevation="0" Class="tbl dense journal-table" GroupBy="ByDay">
         <HeaderContent>
             <MudTh>@PanelText.TimeColumn</MudTh>
@@ -98,9 +129,17 @@ else
                    Class="day-row">@(((DateOnly)context.Key!).ToString("d MMMM", CultureInfo.CurrentCulture))</MudTd>
         </GroupHeaderTemplate>
         <RowTemplate>
-            <MudTd><code>@Viewer.Clock(context.At, true)</code></MudTd>
-            <MudTd
-                DataLabel="@PanelText.Client">@_clients.GetValueOrDefault(context.ClientId, PanelText.Removed)</MudTd>
+            <MudTd><code>@Words.Clock(context.At, TimeZoneInfo.Utc, true)</code></MudTd>
+            <MudTd DataLabel="@PanelText.Client">
+                @if (_clients.TryGetValue(context.ClientId, out var name))
+                {
+                    <a class="table-link" href="@ClientAddress(context.ClientId)">@name</a>
+                }
+                else
+                {
+                    @PanelText.Removed
+                }
+            </MudTd>
             <MudTd DataLabel="@PanelText.Inbound">
                 <code>@_inbounds.GetValueOrDefault(context.InboundId, PanelText.Removed)</code></MudTd>
             <MudTd DataLabel="@PanelText.CallColumn">
@@ -118,10 +157,6 @@ else
                    Class="num">@string.Format(PanelText.Milliseconds, Words.Number(context.DurationMs))</MudTd>
         </RowTemplate>
     </MudTable>
-    @if (_lines.Count == Shown)
-    {
-        <p class="tail">@Words.Count(PanelText.JournalLimit, Shown)</p>
-    }
 }
 
 <PageBottomBlocks Section="@PanelSections.Journal"/>
@@ -144,6 +179,12 @@ else
     private Dictionary<Guid, string> _devices = new();
     private List<UsageEvent>? _lines;
     private UsageFilter _filter;
+    private string? _from;
+    private string? _until;
+    private string? _tool;
+    private int? _status;
+    private bool _withoutTool;
+    private bool _invalidPeriod;
     private int _load;
     private DateTimeOffset? _loadedAt;
 
@@ -186,14 +227,57 @@ else
             Tool,
             int.TryParse(Status, NumberStyles.None, CultureInfo.InvariantCulture, out var status) ? status : null,
             bool.TryParse(WithoutTool, out var withoutTool) && withoutTool);
+        _from = FormatInput(_filter.From);
+        _until = FormatInput(_filter.Until);
+        _tool = _filter.Tool;
+        _status = _filter.Status;
+        _withoutTool = _filter.WithoutTool && _filter.Tool is null;
+        _invalidPeriod = false;
+        _lines = null;
         return LoadAsync();
     }
+
+    private IEnumerable<string> ToolSuggestions => (_lines ?? [])
+        .Select(line => line.Tool).OfType<string>().Distinct().Order(StringComparer.Ordinal);
+
+    private static string? FormatInput(DateTimeOffset? time) =>
+        time?.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
+
+    private static DateTimeOffset? ReadInput(string? input, DateTimeOffset? original)
+    {
+        if (input == FormatInput(original))
+            return original;
+
+        return DateTimeOffset.TryParseExact(input, ["yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss"],
+            CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var value) ? value : null;
+    }
+
+    private void ApplyFilters()
+    {
+        var from = ReadInput(_from, _filter.From);
+        var until = ReadInput(_until, _filter.Until);
+        _invalidPeriod = from >= until;
+        if (_invalidPeriod)
+            return;
+
+        Navigation.NavigateTo(JournalAddress.Of(_filter with
+        {
+            From = from,
+            Until = until,
+            Tool = _withoutTool || string.IsNullOrEmpty(_tool) ? null : _tool,
+            WithoutTool = _withoutTool,
+            Status = _status
+        }));
+    }
+
+    private string ClientAddress(Guid id) =>
+        QueryHelpers.AddQueryString($"clients?client={id}", "journal", new Uri(Navigation.Uri).Query);
 
     private string Interval => $"{TimeLabel(_filter.From)} – {TimeLabel(_filter.Until)}";
 
     private string TimeLabel(DateTimeOffset? time)
     {
-        return time is { } value ? Viewer.Minute(value) : "…";
+        return time is { } value ? Words.Minute(value, TimeZoneInfo.Utc) : "…";
     }
 
     private static DateTimeOffset? ParseTime(string? value)

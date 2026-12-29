@@ -209,7 +209,7 @@
     <value>Длительность</value>
   </data>
   <data name="JournalLimit" xml:space="preserve">
-    <value>Показаны не больше {number} последних {n, plural, one {вызова} other {вызовов}}</value>
+    <value>Достигнут лимит журнала — {number} {n, plural, one {вызов} few {вызова} many {вызовов} other {вызова}}. Уточните фильтры, чтобы найти более ранние вызовы.</value>
   </data>
   <data name="ApiDocs" xml:space="preserve">
     <value>Документация API</value>
@@ -1076,5 +1076,26 @@
   </data>
   <data name="QuarterRpcErrors" xml:space="preserve">
     <value>{n, plural, one {{number} ошибка JSON-RPC} few {{number} ошибки JSON-RPC} many {{number} ошибок JSON-RPC} other {{number} ошибки JSON-RPC}}</value>
+  </data>
+  <data name="AllStates" xml:space="preserve">
+    <value>Все состояния</value>
+  </data>
+  <data name="NoMatchingClients" xml:space="preserve">
+    <value>Нет клиентов, подходящих под фильтры.</value>
+  </data>
+  <data name="BackToJournal" xml:space="preserve">
+    <value>Вернуться в журнал</value>
+  </data>
+  <data name="ApplyFilters" xml:space="preserve">
+    <value>Применить фильтры</value>
+  </data>
+  <data name="JournalFromUtc" xml:space="preserve">
+    <value>С (UTC)</value>
+  </data>
+  <data name="JournalUntilUtc" xml:space="preserve">
+    <value>До (UTC)</value>
+  </data>
+  <data name="JournalInvalidPeriod" xml:space="preserve">
+    <value>Конец периода должен быть позже начала.</value>
   </data>
 </root>

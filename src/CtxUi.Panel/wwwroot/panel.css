@@ -1007,6 +1007,24 @@ svg.hz:focus-visible {
     }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+    .row-actions-popover.mud-popover-open .row-actions-list {
+        transform-origin: top right;
+        animation: row-actions-enter 140ms var(--spring);
+    }
+
+    .row-actions-popover.mud-popover-open[data-mudpopover-flip="top"] .row-actions-list {
+        transform-origin: bottom right;
+    }
+}
+
+@keyframes row-actions-enter {
+    from {
+        opacity: 0.6;
+        transform: scale(0.97);
+    }
+}
+
 .key-issue-result .kf {
     margin-block-end: 12px;
 }

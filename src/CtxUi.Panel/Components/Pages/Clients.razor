@@ -251,7 +251,7 @@ else
                     <span class="acts-in" @onclick:stopPropagation="true">
                         <button type="button" class="btn-quiet row-action"
                                 @onclick="() => ConnectAsync(client)">@PanelText.Connection</button>
-                        <MudMenu Label="⋯" AriaLabel="@string.Format(PanelText.MoreActions, client.Name)" Class="more"
+                        <MudMenu Label="⋯" AriaLabel="@string.Format(PanelText.MoreActions, client.Name)" Class="more" PopoverClass="row-actions-popover" ListClass="row-actions-list"
                                  AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
                             <MudMenuItem OnClick="() => EditAsync(client)">@PanelText.Edit</MudMenuItem>
                             <MudMenuItem

@@ -281,7 +281,7 @@ Keep other files of the extension in `context.DataDirectory`.
 
 ## Versions and compatibility
 
-The manifest of a package records the extension API version, currently `3.0`. A
+The manifest of a package records the extension API version, currently `3.1`. A
 server loads an extension when the major version equals its own and the minor
 version is not higher. An incompatible extension is skipped with an error in the
 log and the server keeps working.
@@ -292,6 +292,45 @@ The server decides the versions of these libraries, and extensions use its copie
 `SQLitePCLRaw`, `System.*`. Any other library stays private to the extension and can
 differ from the version on the server. Native libraries of an extension are not
 officially supported, nor are static files of private Razor libraries.
+
+## Client cabinet (SDK 3.1)
+
+ctx-ui provides sign-in, a session, and a read-only client profile.
+Extensions provide cabinet pages and application-specific actions. Pages render
+as HTML on the server and require no Blazor client runtime.
+
+To enable the cabinet, set `CtxUi:Cabinet:Enabled=true`,
+`CtxUi:Cabinet:Issuer` (the trusted OIDC provider’s exact HTTPS issuer), and
+`CtxUi:Cabinet:ClientId`. Supply the secret through
+`CtxUi__Cabinet__ClientSecret`. Register the HTTPS callback
+`/cabinet/callback` on your public ctx-ui address with the provider.
+When deploying behind a reverse proxy, configure trusted proxies in ctx-ui.
+
+Register one implementation of `ICabinetBinding` through `context.Services`.
+The binding adapter looks up the current binding for the exact `Issuer` /
+`Subject` pair and returns the gateway client UUID or `null` when the binding
+is absent or revoked. The server performs the lookup at sign-in and on every
+protected request. A binding adapter is required for sign-in.
+
+Implement `IPanelExtension.MapCabinet(CabinetRoutes routes)`.
+`MapPage<TPage>`, `MapGet`, and `MapPost` register protected routes beneath
+`/cabinet/extensions/{id}`. A page is a static Razor component with a
+`[Parameter] public CabinetContext Cabinet { get; set; }` parameter. Omit
+`@page` and Blazor interactive render modes. Use browser forms or HTTP
+requests to the registered routes for actions from an open page. Handlers
+receive the verified identity and profile. Scope client data queries to
+`Profile.Id`. The profile reports gateway access, including disabled, expired,
+and quota-exhausted states.
+
+- `GET /cabinet/login` starts sign-in. The optional `returnUrl` points
+  into the cabinet.
+- `GET /cabinet/profile` returns the client profile for the authenticated
+  identity, with the name, UUID, access status, limits, and read-only usage
+  for the current quota period.
+- `GET /cabinet/antiforgery` issues a token for cabinet POST requests.
+  Send `requestToken` in the `headerName` header or `formFieldName` form field.
+- `POST /cabinet/logout` ends the local cabinet session. It requires the
+  antiforgery token and works after binding revocation.
 
 ## Testing
 

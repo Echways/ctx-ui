@@ -7,13 +7,16 @@
         }
     </div>
     <p class="device-apps">@(Device.Apps.Count == 0 ? ConnectText.DeviceNoApps : string.Join(", ", Device.Apps.Select(app => app.AppName)))</p>
-    <p class="device-meta">
-        @string.Format(ConnectText.DeviceSince, ConnectWords.Moment(Device.CreatedAt), SignedInWith(Device.SignedInWith))
-        <br/>
-        @(Device.LastUsedAt is { } used ? string.Format(ConnectText.DeviceUsed, ConnectWords.Moment(used)) : ConnectText.DeviceUnused)
-        ·
-        <Phrase Pattern="@ConnectText.DeviceIp" Arguments="[Device.SignInIp]" ArgumentClass="mono"/>
-    </p>
+    <details class="device-details">
+        <summary>@ConnectText.DeviceDetails</summary>
+        <p class="device-meta">
+            @string.Format(ConnectText.DeviceSince, ConnectWords.Moment(Device.CreatedAt), SignedInWith(Device.SignedInWith))
+            <br/>
+            @(Device.LastUsedAt is { } used ? string.Format(ConnectText.DeviceUsed, ConnectWords.Moment(used)) : ConnectText.DeviceUnused)
+            ·
+            <Phrase Pattern="@ConnectText.DeviceIp" Arguments="[Device.SignInIp]" ArgumentClass="mono"/>
+        </p>
+    </details>
     @if (ChildContent is not null)
     {
         <div class="device-actions">@ChildContent</div>

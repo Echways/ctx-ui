@@ -82,6 +82,9 @@
   <data name="Replace" xml:space="preserve">
     <value>Отключить и войти здесь</value>
   </data>
+  <data name="DeviceDetails" xml:space="preserve">
+    <value>Сведения об устройстве</value>
+  </data>
   <data name="DeviceSince" xml:space="preserve">
     <value>Вход {0} {1}</value>
   </data>

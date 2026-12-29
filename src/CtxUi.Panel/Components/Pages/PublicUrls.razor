@@ -88,10 +88,12 @@ else
                                     <span class="st harness-state @(profile.Enabled ? "on" : "")">
                                         <i aria-hidden="true"></i>@(profile.Enabled ? PanelText.HarnessEnabled : PanelText.HarnessDisabled)
                                     </span>
-                                    @if (_editing != profile.Id && profile.Id != PublicEndpoints.DefaultId)
+                                    @if (profile.Id != PublicEndpoints.DefaultId)
                                     {
-                                        <button type="button" class="btn-quiet" disabled="@(_saving || _editing is not null)"
-                                                @onclick="() => Edit(profile)">@PanelText.Edit</button>
+                                        <button @ref="_editButtons[profile.Id]" type="button" class="btn-quiet"
+                                                aria-expanded="@(_editing == profile.Id ? "true" : "false")"
+                                                disabled="@(_saving || (_editing is not null && _editing != profile.Id))"
+                                                @onclick="() => ToggleEdit(profile)">@PanelText.Edit</button>
                                     }
                                 </div>
                             </div>
@@ -122,6 +124,7 @@ else
     private string _search = "";
     private bool? _enabledFilter;
     private bool? _customUrlFilter;
+    private readonly Dictionary<string, ElementReference> _editButtons = new();
 
     private bool HasFilters => !string.IsNullOrWhiteSpace(_search) || _enabledFilter.HasValue || _customUrlFilter.HasValue;
 
@@ -162,6 +165,21 @@ else
         _override = profile.PublicUrl;
     }
 
+    private void ToggleEdit(HarnessProfile profile)
+    {
+        if (_editing == profile.Id)
+            _editing = null;
+        else
+            Edit(profile);
+    }
+
+    private async Task CancelEditAsync(bool adding)
+    {
+        if (!adding && _editButtons.TryGetValue(_id, out var trigger))
+            await trigger.FocusAsync();
+        _editing = null;
+    }
+
     private RenderFragment ProfileFields(bool adding, bool canReset = false) => @<div class="form harness-form">
         <div class="harness-fields">
             @if (adding)
@@ -179,7 +197,7 @@ else
                 <button type="button" class="btn-quiet harness-reset" disabled="@_saving"
                         @onclick="() => SaveAsync(settings => settings.ResetProfileUrlAsync(_id))">@PanelText.HarnessReset</button>
             }
-            <button type="button" class="btn-quiet" disabled="@_saving" @onclick="() => _editing = null">@PanelText.Cancel</button>
+            <button type="button" class="btn-quiet" disabled="@_saving" @onclick="() => CancelEditAsync(adding)">@PanelText.Cancel</button>
             <button type="button" class="btn-k pigment" disabled="@_saving"
                     @onclick="() => SaveProfileAsync(_override)">@PanelText.Save</button>
         </div>

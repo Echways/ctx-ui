@@ -9,4 +9,8 @@ public interface IPanelExtension
     void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
     }
+
+    void MapCabinet(CabinetRoutes routes)
+    {
+    }
 }

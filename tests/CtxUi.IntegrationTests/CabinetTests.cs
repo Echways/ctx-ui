@@ -1,0 +1,173 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using CtxUi.Extensions;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Playwright;
+
+namespace CtxUi.IntegrationTests;
+
+public class CabinetTests
+{
+    [Fact]
+    public async Task Cabinet_is_scoped_to_the_live_binding_and_keeps_operator_access_separate()
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256,
+            RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5),
+            DateTimeOffset.UtcNow.AddHours(1));
+        await using var provider = await FakeOidcProvider.StartAsync(certificate);
+        var binding = new Binding();
+        await using var gateway = await SampleExtensionHost.StartAsync(configure: builder =>
+        {
+            builder.WebHost.ConfigureKestrel(options =>
+                options.Listen(IPAddress.Loopback, 0, listen => listen.UseHttps(certificate)));
+            builder.Configuration["CtxUi:Cabinet:Enabled"] = "true";
+            builder.Configuration["CtxUi:Cabinet:Issuer"] = provider.Issuer;
+            builder.Configuration["CtxUi:Cabinet:ClientId"] = "cabinet-test";
+            builder.Configuration["CtxUi:Cabinet:ClientSecret"] = "test-secret";
+            builder.Services.AddSingleton<ICabinetBinding>(binding);
+            builder.Services.PostConfigure<OpenIdConnectOptions>("CtxUi.Cabinet.Oidc",
+                options => options.BackchannelHttpHandler = Handler(certificate));
+        });
+        await using var upstream = await FakeUpstream.StartAsync();
+        await gateway.AddInboundAsync("echo", upstream.McpUrl);
+        var first = await gateway.AddClientAsync("First account", ["echo"]);
+        var second = await gateway.AddClientAsync("Second account", ["echo"]);
+        var admin = await gateway.AddAdminAsync();
+        binding.Accounts[new(provider.Issuer, "first")] = first.Client.Id;
+        binding.Accounts[new(provider.Issuer, "second")] = second.Client.Id;
+
+        var cabinetCookies = new CookieContainer();
+        using var browserA = new HttpClient(Handler(certificate, cabinetCookies)) { BaseAddress = new Uri(gateway.BaseUrl) };
+        using var browserB = new HttpClient(Handler(certificate)) { BaseAddress = new Uri(gateway.BaseUrl) };
+        const string page = "/cabinet/extensions/sample/";
+        await ExpectStatus(browserA.GetAsync(page), HttpStatusCode.Unauthorized);
+        provider.Subject = "first";
+        await LoginAsync(browserA, provider, page);
+        provider.Subject = "second";
+        await LoginAsync(browserB, provider, page);
+
+        using var opened = await browserA.GetAsync(page);
+        Assert.Equal(HttpStatusCode.OK, opened.StatusCode);
+        Assert.True(opened.Headers.CacheControl?.NoStore);
+        Assert.Contains(first.Client.Name, await opened.Content.ReadAsStringAsync());
+        var profile = await browserA.GetFromJsonAsync<CabinetProfile>($"/cabinet/profile?id={second.Client.Id}");
+        Assert.Equal(first.Client.Id, profile!.Id);
+        Assert.Equal(second.Client.Id, (await browserB.GetFromJsonAsync<CabinetProfile>("/cabinet/profile"))!.Id);
+        await ExpectStatus(browserA.GetAsync($"/cabinet/profile/{second.Client.Id}"), HttpStatusCode.NotFound);
+
+        var panel = "/" + gateway.PanelPath;
+        var ticket = Assert.Single(cabinetCookies.GetCookies(new Uri(gateway.BaseUrl + page)).Cast<System.Net.Cookie>(),
+            cookie => cookie.Name == "__Secure-CtxUi.Cabinet");
+        await ExpectStatus(WithTicketAsync(browserA, panel + "/", ticket), HttpStatusCode.Redirect);
+        await ExpectStatus(WithTicketAsync(browserA, panel + "/extensions/sample/ping", ticket),
+            HttpStatusCode.Unauthorized);
+        await ExpectStatus(browserA.GetAsync(panel + page), HttpStatusCode.NotFound);
+        await ExpectStatus(browserA.GetAsync("/k/unused" + page), HttpStatusCode.NotFound);
+
+        var operatorCookies = new CookieContainer();
+        using var operatorBrowser = new HttpClient(Handler(certificate, operatorCookies))
+        { BaseAddress = new Uri(gateway.BaseUrl) };
+        using var form = await operatorBrowser.GetAsync(panel + "/login");
+        var html = await form.Content.ReadAsStringAsync();
+        var token = System.Text.RegularExpressions.Regex.Match(html,
+            "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value;
+        await ExpectStatus(operatorBrowser.PostAsync(panel + "/login", new FormUrlEncodedContent(
+            new Dictionary<string, string>
+            {
+                ["_handler"] = "login",
+                ["Input.Name"] = "root",
+                ["Input.Password"] = admin.Password,
+                ["__RequestVerificationToken"] = token
+            })), HttpStatusCode.Redirect);
+        await ExpectStatus(operatorBrowser.GetAsync(page), HttpStatusCode.Unauthorized);
+        await ExpectStatus(operatorBrowser.GetAsync(panel + "/extensions/sample/ping"), HttpStatusCode.OK);
+
+        var browser = await PanelSession.SharedBrowserAsync();
+        await using var context = await browser.NewContextAsync(new BrowserNewContextOptions
+        {
+            BaseURL = gateway.BaseUrl,
+            IgnoreHTTPSErrors = true,
+            ViewportSize = new ViewportSize { Width = 390, Height = 844 }
+        });
+        await context.AddCookiesAsync([new Microsoft.Playwright.Cookie
+        {
+            Name = ticket.Name, Value = ticket.Value, Domain = ticket.Domain, Path = ticket.Path,
+            Secure = true, HttpOnly = true
+        }]);
+        var tab = await context.NewPageAsync();
+        Assert.Equal(200, (await tab.GotoAsync(page))!.Status);
+        await Assertions.Expect(tab.GetByRole(AriaRole.Heading, new() { Name = first.Client.Name }))
+            .ToBeVisibleAsync();
+        var action = tab.GetByRole(AriaRole.Button, new() { Name = "Check access" });
+        await action.ClickAsync();
+        await Assertions.Expect(tab.Locator("#access-result")).ToHaveTextAsync("200");
+        Assert.True(binding.Accounts.TryRemove(new(provider.Issuer, "first"), out _));
+        await action.ClickAsync();
+        await Assertions.Expect(tab.Locator("#access-result")).ToHaveTextAsync("403");
+        await ExpectStatus(browserA.GetAsync(page), HttpStatusCode.Forbidden);
+        await ExpectStatus(browserB.GetAsync(page), HttpStatusCode.OK);
+        await ExpectStatus(operatorBrowser.GetAsync(panel + "/"), HttpStatusCode.OK);
+
+        var csrf = await browserA.GetFromJsonAsync<CsrfToken>("/cabinet/antiforgery");
+        await ExpectStatus(browserA.PostAsync("/cabinet/logout", null), HttpStatusCode.BadRequest);
+        await ExpectStatus(PostAsync(browserA, "/cabinet/logout", csrf!), HttpStatusCode.NoContent);
+        await ExpectStatus(browserA.GetAsync(page), HttpStatusCode.Unauthorized);
+    }
+
+    private static HttpClientHandler Handler(X509Certificate2 certificate, CookieContainer? cookies = null) => new()
+    {
+        AllowAutoRedirect = false,
+        CookieContainer = cookies ?? new CookieContainer(),
+        ServerCertificateCustomValidationCallback = (_, peer, _, _) => peer?.Thumbprint == certificate.Thumbprint
+    };
+
+    private static async Task LoginAsync(HttpClient browser, FakeOidcProvider provider, string target)
+    {
+        using var challenge = await browser.GetAsync(QueryHelpers.AddQueryString("/cabinet/login", "returnUrl", target));
+        Assert.Equal(HttpStatusCode.Redirect, challenge.StatusCode);
+        Assert.Equal(provider.Issuer + "/authorize", challenge.Headers.Location!.GetLeftPart(UriPartial.Path));
+        using var authorize = await browser.GetAsync(challenge.Headers.Location);
+        Assert.Equal(HttpStatusCode.Redirect, authorize.StatusCode);
+        using var callback = await browser.GetAsync(authorize.Headers.Location);
+        Assert.Equal(HttpStatusCode.Redirect, callback.StatusCode);
+        Assert.Equal(target, callback.Headers.Location!.OriginalString);
+    }
+
+    private static async Task<HttpResponseMessage> WithTicketAsync(HttpClient client, string path, System.Net.Cookie ticket)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Add("Cookie", $"{ticket.Name}={ticket.Value}");
+        return await client.SendAsync(request);
+    }
+
+    private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string path, CsrfToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, path);
+        request.Headers.Add(token.HeaderName, token.RequestToken);
+        return await client.SendAsync(request);
+    }
+
+    private static async Task ExpectStatus(Task<HttpResponseMessage> request, HttpStatusCode status)
+    {
+        using var response = await request;
+        Assert.Equal(status, response.StatusCode);
+    }
+
+    private sealed record CsrfToken(string HeaderName, string RequestToken);
+
+    private sealed class Binding : ICabinetBinding
+    {
+        public ConcurrentDictionary<CabinetIdentity, Guid> Accounts { get; } = new();
+
+        public Task<Guid?> ResolveAsync(CabinetIdentity identity, CancellationToken cancellationToken) =>
+            Task.FromResult(Accounts.TryGetValue(identity, out var id) ? (Guid?)id : null);
+    }
+}

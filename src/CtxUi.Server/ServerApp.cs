@@ -5,6 +5,7 @@ using CtxUi.Core.Data;
 using CtxUi.Gateway;
 using CtxUi.Panel;
 using CtxUi.Server.Api;
+using CtxUi.Server.Cabinet;
 using CtxUi.Server.Extensions;
 
 namespace CtxUi.Server;
@@ -32,6 +33,9 @@ public static partial class ServerApp
             builder.Configuration.GetSection(CtxUiOptions.Section),
             ServiceRegistration.KeysPath(builder.Configuration));
         builder.Services.AddCtxUiApi();
+        var cabinet = CabinetSession.ReadProvider(section);
+        if (cabinet is not null)
+            CabinetSession.Register(builder.Services, cabinet);
         builder.AddCtxUiTelemetry();
         builder.Services.AddHealthChecks().AddDbContextCheck<CtxUiDbContext>();
 
@@ -39,12 +43,18 @@ public static partial class ServerApp
         var trustedProxies = app.Services.GetRequiredService<IOptions<CtxUiOptions>>().Value.TrustedProxies;
         app.UseForwardedHeaders(Forwarding(trustedProxies));
         app.UseTokenPath();
+        if (cabinet is not null)
+            CabinetEndpoints.MarkSurface(app);
+
         app.UseCtxUiConnectGate();
-        app.UseCtxUiPanelGate([GatewayServices.Path, HealthProbe.Path, .. ConnectServices.OpenPaths]);
+        PathString[] cabinetPaths = cabinet is null ? [] : [CabinetEndpoints.Prefix];
+        app.UseCtxUiPanelGate([GatewayServices.Path, HealthProbe.Path, .. ConnectServices.OpenPaths, .. cabinetPaths]);
         app.UseCtxUiPanelLanguage();
         app.UseExtensionAssets(extensions);
         app.UseCtxUiApiDocs();
         app.UseRouting();
+        if (cabinet is not null)
+            CabinetEndpoints.IsolateSurface(app);
         app.UseRateLimiter();
         app.UseAuthentication();
         app.UseAuthorization();
@@ -53,6 +63,8 @@ public static partial class ServerApp
         app.MapCtxUiConnect();
         app.MapExtensionEndpoints(extensions);
         app.MapCtxUiPanel();
+        if (cabinet is not null)
+            CabinetEndpoints.Map(app, extensions);
         app.MapHealthChecks(HealthProbe.Path);
         return app;
     }

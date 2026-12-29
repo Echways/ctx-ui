@@ -156,7 +156,7 @@ public class ExtensionLoadingTests
         var logs = new CapturingLogs();
         await using var gateway = await SampleExtensionHost.StartAsync(
             prepare: folder =>
-                SampleExtensionHost.RewriteManifest(Path.Combine(folder, "sample"), "\"api\": \"3.0\"",
+                SampleExtensionHost.RewriteManifest(Path.Combine(folder, "sample"), "\"api\": \"3.1\"",
                     "\"api\": \"4.0\""),
             configure: builder => builder.Logging.AddProvider(logs));
 

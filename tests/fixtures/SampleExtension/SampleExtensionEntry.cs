@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -69,6 +70,12 @@ public sealed class SampleExtensionEntry : IPanelExtension
             });
             endpoints.MapGet("/notes", async (SampleDatabase database) => (await database.Notes.SingleAsync()).Text);
         }
+    }
+
+    public void MapCabinet(CabinetRoutes routes)
+    {
+        routes.MapPage<CabinetPage>("/");
+        routes.MapPost("/check", (cabinet, _) => Task.FromResult<IResult>(Results.Ok(cabinet.Profile.Id)));
     }
 
     private static void Reshape(PanelEditor panel)

@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Net;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -29,10 +31,14 @@ public sealed class FakeOidcProvider : IAsyncDisposable
 
     public string Issuer => _app.Urls.First();
 
-    public static async Task<FakeOidcProvider> StartAsync()
+    public static async Task<FakeOidcProvider> StartAsync(X509Certificate2? certificate = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        if (certificate is null)
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+        else
+            builder.WebHost.ConfigureKestrel(options =>
+                options.Listen(IPAddress.Loopback, 0, listen => listen.UseHttps(certificate)));
         var provider = new FakeOidcProvider(builder.Build());
         provider.Map();
         await provider._app.StartAsync();

@@ -45,6 +45,15 @@ public sealed class QuotaLedger
         }
     }
 
+    public long UsedCalls(Guid clientId, DateTimeOffset periodStart, long storedCalls)
+    {
+        if (!_counters.TryGetValue(clientId, out var counter))
+            return storedCalls;
+
+        lock (counter.Gate)
+            return counter.Since == periodStart ? counter.Used : storedCalls;
+    }
+
     public void Refund(Guid clientId, QuotaCharge charge)
     {
         if (!charge.Accepted || !_counters.TryGetValue(clientId, out var counter))

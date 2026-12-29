@@ -1,0 +1,21 @@
+<h1>@Cabinet.Profile.Name</h1>
+<p>@Cabinet.Profile.Id</p>
+<button type="button" id="check-access">Check access</button>
+<output id="access-result" aria-live="polite"></output>
+
+<script>
+    document.querySelector('#check-access').addEventListener('click', async () => {
+        const response = await fetch('/cabinet/antiforgery');
+        const token = await response.json();
+        const check = await fetch('/cabinet/extensions/sample/check', {
+            method: 'POST',
+            headers: { [token.headerName]: token.requestToken }
+        });
+        document.querySelector('#access-result').textContent = String(check.status);
+    });
+</script>
+
+@code {
+    [Parameter, EditorRequired]
+    public CabinetContext Cabinet { get; set; } = null!;
+}

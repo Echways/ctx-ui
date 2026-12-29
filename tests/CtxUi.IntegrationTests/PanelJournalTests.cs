@@ -47,6 +47,24 @@ public class PanelJournalTests
         await Expect(Rows(page).Nth(5).GetByRole(AriaRole.Cell).Nth(3)).ToHaveTextAsync("tools/list");
         await Expect(Rows(page).Nth(5).GetByRole(AriaRole.Cell).First).ToHaveTextAsync(
             new System.Text.RegularExpressions.Regex(@"^\d{2}:\d{2}:\d{2}$"));
+
+        var row = Rows(page).Nth(2);
+        var summary = row.Locator("summary");
+        var facts = row.Locator(".ops-facts");
+        await summary.FocusAsync();
+        var before = (await summary.BoundingBoxAsync())!;
+
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(facts).ToBeVisibleAsync();
+        await Expect(summary).ToBeFocusedAsync();
+        var after = (await summary.BoundingBoxAsync())!;
+        Assert.InRange(after.X, before.X - 1, before.X + 1);
+        Assert.InRange(after.Y, before.Y - 1, before.Y + 1);
+        Assert.InRange(after.Width, before.Width - 1, before.Width + 1);
+
+        await page.Keyboard.PressAsync("Space");
+        await Expect(facts).ToBeHiddenAsync();
+        await Expect(summary).ToBeFocusedAsync();
     }
 
     [Fact]

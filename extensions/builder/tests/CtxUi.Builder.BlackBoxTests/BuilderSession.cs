@@ -73,7 +73,10 @@ internal sealed partial class BuilderSession : IAsyncDisposable
             .GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = "Servers", Exact = true }).ClickAsync();
         await Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "New server" }).ClickAsync();
         await Dialog.GetByLabel("Name", new LocatorGetByLabelOptions { Exact = true }).FillAsync(name);
-        await Dialog.GetByLabel("Slug", new LocatorGetByLabelOptions { Exact = true }).FillAsync(slug);
+        var slugField = Dialog.GetByLabel("Slug", new LocatorGetByLabelOptions { Exact = true });
+        await slugField.FillAsync(slug);
+        // Move focus off the slug field so it commits its value before submission.
+        await slugField.PressAsync("Tab");
         await Dialog.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Create" }).ClickAsync();
         await Expect(Dialog).ToHaveCountAsync(0);
         await Page.GetByRole(AriaRole.Row).Filter(new LocatorFilterOptions { HasText = slug })

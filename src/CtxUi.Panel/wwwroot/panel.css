@@ -807,13 +807,78 @@ svg.hz:focus-visible {
     white-space: normal;
 }
 
-.journal-details summary {
+.journal-details > summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 24px;
     cursor: pointer;
 }
 
+.journal-details > summary::-webkit-details-marker {
+    display: none;
+}
+
+.journal-details > summary::before {
+    content: "";
+    flex: none;
+    inline-size: 6px;
+    block-size: 6px;
+    border: solid currentColor;
+    border-width: 0 1px 1px 0;
+    rotate: -45deg;
+}
+
+.journal-details[open] > summary::before {
+    rotate: 45deg;
+}
+
+.journal-details > summary:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
 .journal-details .ops-facts {
+    grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
     font-size: 13px;
     text-align: start;
+    overflow-wrap: anywhere;
+}
+
+@media (min-width: 601px) {
+    .tbl.journal-table .mud-table-body .mud-table-row > .mud-table-cell {
+        vertical-align: top;
+    }
+
+    .journal-details {
+        min-inline-size: 22ch;
+    }
+
+    /* Let the summary size the column in both states. */
+    .journal-details .ops-facts {
+        contain: inline-size;
+    }
+}
+
+@media (pointer: coarse) {
+    .journal-details > summary {
+        min-block-size: 44px;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .journal-details > summary::before {
+        transition: rotate 160ms ease-out;
+    }
+
+    .journal-details[open] > .ops-facts {
+        animation: journal-facts-enter 160ms ease-out backwards;
+    }
+
+    @keyframes journal-facts-enter {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
 }
 
 .block.client-card {
@@ -839,6 +904,11 @@ svg.hz:focus-visible {
 @media (max-width: 600px) {
     .tbl.journal-table .mud-table-body .journal-detail-cell {
         justify-content: flex-start;
+    }
+
+    .journal-details {
+        flex: 1;
+        min-inline-size: 0;
     }
 
     .client-card > .ops-facts {

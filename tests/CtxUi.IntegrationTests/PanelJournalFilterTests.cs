@@ -19,18 +19,26 @@ public class PanelJournalFilterTests
         var now = DateTimeOffset.UtcNow;
         var failure = new UsageRecord(issued.Client.Id, inbound.Id, now, UsageRecord.ToolsCall, "search & find",
             35, UsageOutcome.UpstreamFailed)
-        { Status = 500 };
+        { Status = 500, RequestBytes = 120, ResponseBytes = 408 };
         await gateway.ArrangeAsync(services => services.GetRequiredService<UsageStore>().AppendAsync(
-            Enumerable.Repeat(failure with { At = now.AddDays(-2) }, 201)
+            Enumerable.Repeat(failure with { At = now.AddDays(-2) }, 200)
+                .Prepend(failure with { At = now.AddDays(-2), Tool = "oldest" })
+                .Prepend(failure with { At = now.AddDays(-2), Outcome = UsageOutcome.ToolSucceeded })
                 .Append(failure with { Tool = "other" })
                 .Append(failure with { Status = 502 })
                 .Append(failure with { At = now.AddDays(2) })
                 .Append(failure).ToArray()));
         await using var session = await PanelSession.SignInAsync(gateway);
-        var page = await OpenJournalAsync(session);
+        var page = session.Page;
+        await page.GotoAsync($"journal?client={issued.Client.Id}&outcome=UpstreamFailed");
 
-        var limit = page.GetByText("Достигнут лимит журнала", new() { Exact = false });
-        await Expect(limit).ToBeVisibleAsync();
+        var earlier = page.GetByRole(AriaRole.Button, new() { Name = "Показать более ранние" });
+        await Expect(Rows(page).Locator("details")).ToHaveCountAsync(200);
+        await Expect(Rows(page).Filter(new() { HasText = "tools/call oldest" })).ToHaveCountAsync(0);
+        await earlier.ClickAsync();
+        await Expect(Rows(page).Locator("details")).ToHaveCountAsync(205);
+        await Expect(Rows(page).Filter(new() { HasText = "tools/call oldest" })).ToHaveCountAsync(1);
+        await Expect(earlier).ToHaveCountAsync(0);
         var from = page.GetByLabel("С (UTC)", new() { Exact = true });
         var until = page.GetByLabel("До (UTC)", new() { Exact = true });
         var tool = page.GetByLabel("Инструмент", new() { Exact = true });
@@ -41,13 +49,21 @@ public class PanelJournalFilterTests
         await status.FillAsync("500");
         await page.GetByRole(AriaRole.Button, new() { Name = "Применить фильтры" }).ClickAsync();
         await Expect(Rows(page)).ToHaveCountAsync(3);
-        await Expect(limit).ToHaveCountAsync(0);
+        await Expect(earlier).ToHaveCountAsync(0);
+        var details = Rows(page).Locator("details");
+        await details.Locator("summary").ClickAsync();
+        await Expect(details.Locator("time")).ToHaveTextAsync(
+            now.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture));
+        await Expect(details.Locator("dd").Nth(1)).ToHaveTextAsync("500");
+        await Expect(details.Locator("dd").Nth(2)).ToContainTextAsync("35");
+        await Expect(details.Locator("dd").Nth(3)).ToHaveTextAsync("120");
+        await Expect(details.Locator("dd").Nth(4)).ToHaveTextAsync("408");
         var journalUrl = page.Url;
 
         await Rows(page).GetByRole(AriaRole.Link, new() { Name = "Иванов" }).ClickAsync();
-        var client = page.GetByRole(AriaRole.Dialog);
-        await Expect(client).ToContainTextAsync("Клиент «Иванов»");
-        await client.GetByRole(AriaRole.Button, new() { Name = "Отмена" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Иванов" })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Link, new() { Name = "Журнал клиента" }))
+            .ToHaveAttributeAsync("href", $"journal?client={issued.Client.Id}");
         await page.GetByRole(AriaRole.Link, new() { Name = "Вернуться в журнал" }).ClickAsync();
         await Expect(Rows(page)).ToHaveCountAsync(3);
         Assert.Equal(journalUrl, page.Url);

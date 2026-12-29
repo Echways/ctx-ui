@@ -54,8 +54,17 @@ public sealed class UsageStore(CtxUiDbContext db)
     }
 
     public Task<List<UsageEvent>> RecentAsync(UsageFilter filter, int limit, CancellationToken ct = default)
+        => ReadEventsAsync(filter, limit, null, ct);
+
+    public Task<List<UsageEvent>> EarlierAsync(UsageFilter filter, long beforeId, int limit,
+        CancellationToken ct = default)
+        => ReadEventsAsync(filter, limit, beforeId, ct);
+
+    private Task<List<UsageEvent>> ReadEventsAsync(UsageFilter filter, int limit, long? beforeId, CancellationToken ct)
     {
         var events = db.UsageEvents.AsNoTracking();
+        if (beforeId is { } cursor)
+            events = events.Where(usage => usage.Id < cursor);
         if (filter.ClientId is { } client)
             events = events.Where(usage => usage.ClientId == client);
         if (filter.InboundId is { } inbound)

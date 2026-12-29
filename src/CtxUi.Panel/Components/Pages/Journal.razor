@@ -42,7 +42,7 @@
     </Actions>
 </PageHead>
 <PageTopBlocks Section="@PanelSections.Journal"/>
-<AutoRefresh OnTick="LoadAsync"/>
+<AutoRefresh OnTick="AutoRefreshAsync"/>
 
 <form class="journal-filters" @onsubmit="ApplyFilters" @onsubmit:preventDefault>
     <label>@PanelText.JournalFromUtc
@@ -110,10 +110,6 @@ else if (_lines.Count == 0)
 }
 else
 {
-    @if (_lines.Count == Shown)
-    {
-        <p class="tail" role="status">@Words.Count(PanelText.JournalLimit, Shown)</p>
-    }
     <MudTable Items="_lines" Elevation="0" Class="tbl dense journal-table" GroupBy="ByDay">
         <HeaderContent>
             <MudTh>@PanelText.TimeColumn</MudTh>
@@ -123,9 +119,10 @@ else
             <MudTh>@PanelText.OutcomeColumn</MudTh>
             <MudTh>@PanelText.DeviceColumn</MudTh>
             <MudTh Class="num">@PanelText.DurationColumn</MudTh>
+            <MudTh><span class="sr">@PanelText.EventDetails</span></MudTh>
         </HeaderContent>
         <GroupHeaderTemplate>
-            <MudTd colspan="7"
+            <MudTd colspan="8"
                    Class="day-row">@(((DateOnly)context.Key!).ToString("d MMMM", CultureInfo.CurrentCulture))</MudTd>
         </GroupHeaderTemplate>
         <RowTemplate>
@@ -155,8 +152,33 @@ else
                 DataLabel="@PanelText.DeviceColumn">@(context.DeviceId is { } deviceId && _devices.TryGetValue(deviceId, out var device) ? device : "—")</MudTd>
             <MudTd DataLabel="@PanelText.DurationColumn"
                    Class="num">@string.Format(PanelText.Milliseconds, Words.Number(context.DurationMs))</MudTd>
+            <MudTd Class="journal-detail-cell">
+                <details @key="context.Id" class="journal-details">
+                    <summary class="table-link">@PanelText.EventDetails</summary>
+                    <dl class="ops-facts">
+                        <dt>@PanelText.EventTimeUtc</dt>
+                        <dd><time datetime="@context.At.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)">@context.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)</time></dd>
+                        <dt>HTTP</dt>
+                        <dd>@(context.Status > 0 ? Words.Number(context.Status) : "—")</dd>
+                        <dt>@PanelText.DurationColumn</dt>
+                        <dd>@string.Format(PanelText.Milliseconds, Words.Number(context.DurationMs))</dd>
+                        <dt>@PanelText.EventRequestBytes</dt>
+                        <dd>@Words.Number(context.RequestBytes)</dd>
+                        <dt>@PanelText.EventResponseBytes</dt>
+                        <dd>@Words.Number(context.ResponseBytes)</dd>
+                    </dl>
+                </details>
+            </MudTd>
         </RowTemplate>
     </MudTable>
+    @if (_hasEarlier)
+    {
+        <div class="tail">
+            <button type="button" class="btn-k" disabled="@_loadingEarlier" @onclick="LoadEarlierAsync">
+                @PanelText.LoadEarlier
+            </button>
+        </div>
+    }
 }
 
 <PageBottomBlocks Section="@PanelSections.Journal"/>
@@ -186,6 +208,9 @@ else
     private bool _withoutTool;
     private bool _invalidPeriod;
     private int _load;
+    private bool _hasEarlier;
+    private bool _loadingEarlier;
+    private bool _browsingEarlier;
     private DateTimeOffset? _loadedAt;
 
     [SupplyParameterFromQuery(Name = "client")]
@@ -302,13 +327,50 @@ else
         Navigation.NavigateTo(Navigation.GetUriWithQueryParameter(name, value));
     }
 
+    private Task AutoRefreshAsync() => _browsingEarlier ? Task.CompletedTask : LoadAsync();
+
+    private async Task LoadEarlierAsync()
+    {
+        if (!_hasEarlier || _loadingEarlier || _lines is not { Count: > 0 })
+            return;
+
+        _loadingEarlier = true;
+        _browsingEarlier = true;
+        var load = ++_load;
+        var filter = _filter;
+        var beforeId = _lines[^1].Id;
+        try
+        {
+            var lines = await Backend.ReadAsync(services =>
+                services.GetRequiredService<UsageStore>().EarlierAsync(filter, beforeId, Shown + 1));
+            if (load == _load)
+                _lines.AddRange(PageLines(lines));
+        }
+        finally
+        {
+            if (load == _load)
+                _loadingEarlier = false;
+        }
+    }
+
+    private List<UsageEvent> PageLines(List<UsageEvent> lines)
+    {
+        _hasEarlier = lines.Count > Shown;
+        if (_hasEarlier)
+            lines.RemoveAt(Shown);
+        return lines;
+    }
+
     private async Task LoadAsync()
     {
         var load = ++_load;
+        _loadingEarlier = false;
+        _browsingEarlier = false;
         var result = await ReadAsync(_filter);
         if (load == _load)
         {
-            (_clients, _inbounds, _devices, _lines) = result;
+            var (clients, inbounds, devices, lines) = result;
+            (_clients, _inbounds, _devices, _lines) = (clients, inbounds, devices, PageLines(lines));
             _loadedAt = Clock.GetUtcNow();
         }
     }
@@ -321,7 +383,7 @@ else
             var clients = await services.GetRequiredService<ClientService>().NamesAsync();
             var inbounds = await services.GetRequiredService<InboundService>().SlugsAsync();
             var devices = await services.GetRequiredService<DeviceService>().NamesAsync();
-            var lines = await services.GetRequiredService<UsageStore>().RecentAsync(filter, Shown);
+            var lines = await services.GetRequiredService<UsageStore>().RecentAsync(filter, Shown + 1);
             return (clients, inbounds, devices, lines);
         });
     }

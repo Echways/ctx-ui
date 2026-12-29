@@ -7,7 +7,7 @@ namespace CtxUi.IntegrationTests;
 public class PanelClientSheetTests
 {
     [Fact]
-    public async Task Client_name_opens_the_edit_sheet_with_the_keyboard()
+    public async Task Client_card_and_edit_sheet_open_with_the_keyboard()
     {
         await using var gateway = await GatewayHost.StartAsync();
         await gateway.AddInboundAsync("echo", "https://echo.example.org/mcp");
@@ -15,8 +15,10 @@ public class PanelClientSheetTests
         await using var session = await PanelSession.SignInAsync(gateway);
         var page = await OpenClientsAsync(session);
 
-        var name = page.GetByRole(AriaRole.Button, new() { Name = "Иванов", Exact = true });
+        var name = page.GetByRole(AriaRole.Link, new() { Name = "Иванов", Exact = true });
         await name.PressAsync("Enter");
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Иванов" })).ToBeVisibleAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Изменить" }).PressAsync("Enter");
 
         await Expect(Dialog(page)).ToBeVisibleAsync();
         await Expect(Field(page, "Имя")).ToHaveValueAsync("Иванов");

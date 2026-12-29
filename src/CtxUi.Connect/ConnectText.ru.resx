@@ -217,4 +217,7 @@
   <data name="InviteHow" xml:space="preserve">
     <value>Выберите аккаунт для привязки. Ссылка срабатывает один раз, дальше входите тем же аккаунтом.</value>
   </data>
+  <data name="AccessKeyVisibility" xml:space="preserve">
+    <value>Показать ключ доступа</value>
+  </data>
 </root>

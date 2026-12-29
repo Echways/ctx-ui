@@ -226,6 +226,37 @@ a:hover {
     transition: border-color 0.3s var(--spring);
 }
 
+.access-key-field {
+    position: relative;
+}
+
+.access-key-field .field {
+    padding-inline-end: 48px;
+}
+
+.access-key-toggle {
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block-end: 0;
+    width: 44px;
+    height: 44px;
+    padding: 10px;
+    color: var(--soft-white);
+    background: transparent;
+    border: 0;
+    border-radius: var(--round);
+    cursor: pointer;
+}
+
+.access-key-toggle:hover,
+.access-key-toggle[aria-pressed="true"] {
+    color: var(--white);
+}
+
+.access-key-toggle[aria-pressed="true"] .access-key-slash {
+    visibility: hidden;
+}
+
 .field:hover {
     border-bottom-color: rgba(255, 255, 255, 0.7);
 }

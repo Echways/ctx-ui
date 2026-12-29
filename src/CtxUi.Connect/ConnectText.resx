@@ -82,6 +82,9 @@
   <data name="Replace" xml:space="preserve">
     <value>Disconnect and sign in here</value>
   </data>
+  <data name="DeviceDetails" xml:space="preserve">
+    <value>Device details</value>
+  </data>
   <data name="DeviceSince" xml:space="preserve">
     <value>Signed in {0} {1}</value>
   </data>

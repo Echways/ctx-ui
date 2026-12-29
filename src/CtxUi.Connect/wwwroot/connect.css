@@ -441,6 +441,33 @@ button {
     line-height: 22px;
 }
 
+.device-details > summary {
+    box-sizing: border-box;
+    width: fit-content;
+    min-height: 44px;
+    padding-block: 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    color: var(--soft-white);
+    font-size: 13px;
+    line-height: 20px;
+}
+
+.device-details[open] > summary {
+    color: inherit;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .device-details[open] > .device-meta {
+        animation: device-meta-reveal 160ms ease-out;
+    }
+
+    @keyframes device-meta-reveal {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+}
+
 .device-meta {
     color: var(--soft-white);
     font-size: 13px;

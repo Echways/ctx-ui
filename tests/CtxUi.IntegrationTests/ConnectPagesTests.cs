@@ -24,7 +24,7 @@ public class ConnectPagesTests
     private static async Task SignInAsync(IPage page, string key)
     {
         await Expect(page.GetByRole(AriaRole.Heading, new PageGetByRoleOptions { Name = "Вход" })).ToBeVisibleAsync();
-        await page.GetByLabel("Ключ доступа").FillAsync(key);
+        await page.GetByLabel("Ключ доступа", new PageGetByLabelOptions { Exact = true }).FillAsync(key);
         await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Войти" }).ClickAsync();
     }
 
@@ -104,7 +104,7 @@ public class ConnectPagesTests
         await SignInAsync(page, AccessToken.Generate());
 
         await Expect(page.GetByRole(AriaRole.Alert)).ToHaveTextAsync("Такой ключ не найден.");
-        await Expect(page.GetByLabel("Ключ доступа")).ToBeVisibleAsync();
+        await Expect(page.GetByLabel("Ключ доступа", new PageGetByLabelOptions { Exact = true })).ToBeVisibleAsync();
     }
 
     [Fact]

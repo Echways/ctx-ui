@@ -1006,3 +1006,17 @@ svg.hz:focus-visible {
         grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     }
 }
+
+.key-issue-result .kf {
+    margin-block-end: 12px;
+}
+
+.key-issue-result h3 {
+    margin: 0 0 12px;
+    font: 600 16px/24px var(--sans);
+}
+
+.key-issue-action[aria-disabled="true"] {
+    opacity: 0.65;
+    cursor: progress;
+}

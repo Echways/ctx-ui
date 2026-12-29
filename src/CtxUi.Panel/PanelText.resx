@@ -1143,4 +1143,10 @@ Paste the issuer address, the client ID and the secret here.</value>
   <data name="EventResponseBytes" xml:space="preserve">
     <value>Response, bytes</value>
   </data>
+  <data name="ApiKeyIssued" xml:space="preserve">
+    <value>API key issued</value>
+  </data>
+  <data name="ApiKeyDone" xml:space="preserve">
+    <value>Done</value>
+  </data>
 </root>

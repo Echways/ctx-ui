@@ -1143,4 +1143,10 @@
   <data name="EventResponseBytes" xml:space="preserve">
     <value>Ответ, байт</value>
   </data>
+  <data name="ApiKeyIssued" xml:space="preserve">
+    <value>API-ключ выпущен</value>
+  </data>
+  <data name="ApiKeyDone" xml:space="preserve">
+    <value>Готово</value>
+  </data>
 </root>

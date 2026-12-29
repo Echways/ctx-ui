@@ -796,6 +796,9 @@ Paste the issuer address, the client ID and the secret here.</value>
   <data name="InviteLink" xml:space="preserve">
     <value>Invite link</value>
   </data>
+  <data name="InviteCreating" xml:space="preserve">
+    <value>Creating invite link…</value>
+  </data>
   <data name="InviteLinkHelp" xml:space="preserve">
     <value>A person opens it and links a Google, GitHub or another account to this client. It works once.</value>
   </data>

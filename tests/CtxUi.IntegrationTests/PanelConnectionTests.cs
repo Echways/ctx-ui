@@ -351,9 +351,12 @@ public class PanelConnectionTests
             .ClickAsync();
         await Expect(Dialog(page).GetByLabel("Для приложений с входом через браузер"))
             .ToHaveTextAsync($"{PublicUrl}/mcp/learn");
-        await Dialog(page).GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Ссылка-приглашение" })
-            .ClickAsync();
+        var invite = Dialog(page).GetByRole(AriaRole.Button, new() { Name = "Ссылка-приглашение", Exact = true });
+        await invite.FocusAsync();
+        await invite.PressAsync("Enter");
 
+        await Expect(invite).ToHaveAttributeAsync("aria-disabled", "true");
+        await Expect(invite).ToBeFocusedAsync();
         await Expect(Dialog(page).GetByLabel("Ссылка-приглашение", new LocatorGetByLabelOptions { Exact = true }))
             .ToContainTextAsync($"{PublicUrl}/connect/invite/");
         await Expect(Message(page)).ToContainTextAsync($"{PublicUrl}/connect/invite/");

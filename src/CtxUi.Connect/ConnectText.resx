@@ -217,4 +217,7 @@
   <data name="InviteHow" xml:space="preserve">
     <value>Choose the account to link. The link works once; after that sign in with the same account.</value>
   </data>
+  <data name="AccessKeyVisibility" xml:space="preserve">
+    <value>Show access key</value>
+  </data>
 </root>

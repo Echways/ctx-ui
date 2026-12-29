@@ -15,9 +15,20 @@
             <AntiforgeryToken/>
             <input type="hidden" name="returnUrl" value="@ReturnUrl"/>
             <label class="label" for="key">@ConnectText.AccessKey</label>
-            <input class="field" id="key" name="key" type="password" autocomplete="off" spellcheck="false"
-                   autocapitalize="off"
-                   required autofocus aria-describedby="key-hint" aria-invalid="@(Error is null ? "false" : "true")"/>
+            <div class="access-key-field">
+                <input class="field" id="key" name="key" type="password" autocomplete="off" spellcheck="false"
+                       autocapitalize="off"
+                       required autofocus aria-describedby="key-hint" aria-invalid="@(Error is null ? "false" : "true")"/>
+                <button class="access-key-toggle" type="button" aria-controls="key" aria-pressed="false"
+                        aria-label="@ConnectText.AccessKeyVisibility" hidden>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/>
+                        <circle cx="12" cy="12" r="2.5"/>
+                        <path class="access-key-slash" d="M4 20 20 4"/>
+                    </svg>
+                </button>
+            </div>
             <p class="hint" id="key-hint">@ConnectText.AccessKeyHint</p>
             <button class="button" type="submit">@ConnectText.SignInButton</button>
         </form>
@@ -27,9 +38,15 @@
         <p class="divider" role="separator"><span>@ConnectText.Or</span></p>
     }
     <ProviderButtons Providers="Providers" ReturnUrl="@ReturnUrl" Secondary="KeySignIn"/>
+    @if (KeySignIn)
+    {
+        <script src="@(Http.Request.PathBase)/_content/CtxUi.Connect/access-key.js" defer></script>
+    }
 </ConnectPage>
 
 @code {
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+
     [Parameter] public string ReturnUrl { get; set; } = "";
 
     [Parameter] public bool KeySignIn { get; set; }

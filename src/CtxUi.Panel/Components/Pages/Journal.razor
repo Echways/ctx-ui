@@ -65,6 +65,10 @@
     </label>
     <label class="journal-no-tool"><input type="checkbox" @bind="_withoutTool"/> @PanelText.NoTool</label>
     <button type="submit" class="btn-k">@PanelText.ApplyFilters</button>
+    @if (HasFilters)
+    {
+        <a class="btn-k" href="@JournalAddress.Of(default)">@PanelText.JournalClearFilters</a>
+    }
 </form>
 @if (_invalidPeriod)
 {
@@ -105,7 +109,7 @@
 else if (_lines.Count == 0)
 {
     <div class="empty">
-        <p>@PanelText.JournalEmpty</p>
+        <p>@(HasFilters ? PanelText.JournalNoMatches : PanelText.JournalEmpty)</p>
     </div>
 }
 else
@@ -171,12 +175,20 @@ else
             </MudTd>
         </RowTemplate>
     </MudTable>
-    @if (_hasEarlier)
+    @if (_hasEarlier || _browsingEarlier)
     {
-        <div class="tail">
-            <button type="button" class="btn-k" disabled="@_loadingEarlier" @onclick="LoadEarlierAsync">
-                @PanelText.LoadEarlier
-            </button>
+        <div class="tail journal-history">
+            @if (_hasEarlier)
+            {
+                <button type="button" class="btn-k" disabled="@_loadingEarlier" @onclick="LoadEarlierAsync">
+                    @PanelText.LoadEarlier
+                </button>
+            }
+            @if (_browsingEarlier)
+            {
+                <span role="status">@PanelText.JournalHistoryPaused</span>
+                <button type="button" class="btn-k" @onclick="LoadAsync">@PanelText.JournalReturnToLatest</button>
+            }
         </div>
     }
 }
@@ -212,6 +224,8 @@ else
     private bool _loadingEarlier;
     private bool _browsingEarlier;
     private DateTimeOffset? _loadedAt;
+
+    private bool HasFilters => _filter != default;
 
     [SupplyParameterFromQuery(Name = "client")]
     private string? Client { get; set; }

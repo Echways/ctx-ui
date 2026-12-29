@@ -1113,6 +1113,18 @@
   <data name="InboundFailureJournal" xml:space="preserve">
     <value>Сбои upstream для {0}: {1}</value>
   </data>
+  <data name="JournalClearFilters" xml:space="preserve">
+    <value>Сбросить фильтры</value>
+  </data>
+  <data name="JournalNoMatches" xml:space="preserve">
+    <value>Нет событий, подходящих под фильтры.</value>
+  </data>
+  <data name="JournalHistoryPaused" xml:space="preserve">
+    <value>Автообновление приостановлено при просмотре ранних событий.</value>
+  </data>
+  <data name="JournalReturnToLatest" xml:space="preserve">
+    <value>К последним событиям</value>
+  </data>
   <data name="LoadEarlier" xml:space="preserve">
     <value>Показать более ранние</value>
   </data>

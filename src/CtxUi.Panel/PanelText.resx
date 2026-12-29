@@ -1113,6 +1113,18 @@ Paste the issuer address, the client ID and the secret here.</value>
   <data name="InboundFailureJournal" xml:space="preserve">
     <value>Upstream failures for {0}: {1}</value>
   </data>
+  <data name="JournalClearFilters" xml:space="preserve">
+    <value>Clear filters</value>
+  </data>
+  <data name="JournalNoMatches" xml:space="preserve">
+    <value>No events match these filters.</value>
+  </data>
+  <data name="JournalHistoryPaused" xml:space="preserve">
+    <value>Auto-refresh is paused while viewing earlier events.</value>
+  </data>
+  <data name="JournalReturnToLatest" xml:space="preserve">
+    <value>Return to latest events</value>
+  </data>
   <data name="LoadEarlier" xml:space="preserve">
     <value>Show earlier events</value>
   </data>

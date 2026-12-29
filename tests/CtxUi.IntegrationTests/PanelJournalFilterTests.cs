@@ -39,6 +39,12 @@ public class PanelJournalFilterTests
         await Expect(Rows(page).Locator("details")).ToHaveCountAsync(205);
         await Expect(Rows(page).Filter(new() { HasText = "tools/call oldest" })).ToHaveCountAsync(1);
         await Expect(earlier).ToHaveCountAsync(0);
+        await Expect(page.GetByText("Автообновление приостановлено при просмотре ранних событий.")).ToBeVisibleAsync();
+        var historyUrl = page.Url;
+        await page.GetByRole(AriaRole.Button, new() { Name = "К последним событиям" }).ClickAsync();
+        await Expect(Rows(page).Locator("details")).ToHaveCountAsync(200);
+        await Expect(earlier).ToBeVisibleAsync();
+        Assert.Equal(historyUrl, page.Url);
         var from = page.GetByLabel("С (UTC)", new() { Exact = true });
         var until = page.GetByLabel("До (UTC)", new() { Exact = true });
         var tool = page.GetByLabel("Инструмент", new() { Exact = true });
@@ -69,6 +75,15 @@ public class PanelJournalFilterTests
         Assert.Equal(journalUrl, page.Url);
         await Expect(tool).ToHaveValueAsync("search & find");
         await Expect(status).ToHaveValueAsync("500");
+
+        await tool.FillAsync("missing");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Применить фильтры" }).ClickAsync();
+        await Expect(page.GetByText("Нет событий, подходящих под фильтры.")).ToBeVisibleAsync();
+        var clear = page.GetByRole(AriaRole.Link, new() { Name = "Сбросить фильтры" });
+        await clear.ClickAsync();
+        await Expect(Rows(page).Locator("details")).ToHaveCountAsync(200);
+        await Expect(clear).ToHaveCountAsync(0);
+        Assert.Empty(new Uri(page.Url).Query);
     }
 
     [Fact]

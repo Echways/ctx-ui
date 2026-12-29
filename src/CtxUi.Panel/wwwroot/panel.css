@@ -772,6 +772,31 @@ svg.hz:focus-visible {
     gap: 8px;
 }
 
+.invite-trigger {
+    justify-self: start;
+}
+
+.invite-trigger[aria-disabled="true"] {
+    cursor: default;
+    color: var(--mist);
+    text-decoration: none;
+}
+
+.invite-result {
+    min-width: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .invite-result {
+        animation: invite-result-reveal 160ms ease-out;
+    }
+
+    @keyframes invite-result-reveal {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+}
+
 .panel-block {
     min-width: 0;
     margin-block: 20px;

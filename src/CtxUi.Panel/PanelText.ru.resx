@@ -796,6 +796,9 @@
   <data name="InviteLink" xml:space="preserve">
     <value>Ссылка-приглашение</value>
   </data>
+  <data name="InviteCreating" xml:space="preserve">
+    <value>Создаётся ссылка-приглашение…</value>
+  </data>
   <data name="InviteLinkHelp" xml:space="preserve">
     <value>Человек открывает её и привязывает свой аккаунт Google, GitHub или другой к этому клиенту. Работает один раз.</value>
   </data>

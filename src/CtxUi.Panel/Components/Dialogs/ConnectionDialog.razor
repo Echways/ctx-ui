@@ -61,15 +61,15 @@
             @if (_mode.OAuth && _providersOn)
             {
                 <section class="invite">
-                    @if (_inviteUrl is null)
+                    <button type="button" class="link invite-trigger"
+                            aria-disabled="@((_creatingInvite || _inviteUrl is not null).ToString().ToLowerInvariant())"
+                            @onclick="InviteAsync">@PanelText.InviteLink</button>
+                    <p class="hint" role="status">@InviteFeedback</p>
+                    @if (_inviteUrl is not null)
                     {
-                        <button type="button" class="link" @onclick="InviteAsync">@PanelText.InviteLink</button>
-                        <p class="hint">@PanelText.InviteLinkHelp</p>
-                    }
-                    else
-                    {
-                        <CopyLine Label="@PanelText.InviteLink" Value="@_inviteUrl" CopyLabel="@PanelText.InviteCopy"/>
-                        <p class="hint">@string.Format(PanelText.InviteValidUntil, Viewer.Day(_inviteUntil))</p>
+                        <div class="invite-result">
+                            <CopyLine Label="@PanelText.InviteLink" Value="@_inviteUrl" CopyLabel="@PanelText.InviteCopy"/>
+                        </div>
                     }
                 </section>
             }
@@ -100,6 +100,13 @@
     private bool _providersOn;
     private string? _inviteUrl;
     private DateTimeOffset _inviteUntil;
+    private bool _creatingInvite;
+
+    private string InviteFeedback => _creatingInvite
+        ? PanelText.InviteCreating
+        : _inviteUrl is not null
+            ? string.Format(PanelText.InviteValidUntil, Viewer.Day(_inviteUntil))
+            : PanelText.InviteLinkHelp;
 
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
 
@@ -154,10 +161,25 @@
 
     private async Task InviteAsync()
     {
-        var code = await Backend.ChangeAsync(services => services.GetRequiredService<ClientLinkService>().InviteAsync(Id));
-        _inviteUrl = $"{Issuer}/connect/invite/{code}";
-        _inviteUntil = Clock.GetUtcNow() + InviteCode.Lifetime;
-        Describe();
+        if (_creatingInvite || _inviteUrl is not null)
+            return;
+
+        _creatingInvite = true;
+        try
+        {
+            var code = await Backend.ChangeAsync(services => services.GetRequiredService<ClientLinkService>().InviteAsync(Id));
+            _inviteUrl = $"{Issuer}/connect/invite/{code}";
+            _inviteUntil = Clock.GetUtcNow() + InviteCode.Lifetime;
+            Describe();
+        }
+        catch (Exception exception) when (Errors.Of(exception) is { } reason)
+        {
+            Snackbar.Add(reason, Severity.Error);
+        }
+        finally
+        {
+            _creatingInvite = false;
+        }
     }
 
 }

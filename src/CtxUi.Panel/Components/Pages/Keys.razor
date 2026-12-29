@@ -51,7 +51,7 @@ else
             <MudTd DataLabel="@PanelText.Key"><code>@(context.SecretPrefix)…</code></MudTd>
             <MudTd DataLabel="@PanelText.IssuedColumn">@Viewer.Day(context.CreatedAt)</MudTd>
             <MudTd Class="acts">
-                <MudMenu Label="⋯" AriaLabel="@string.Format(PanelText.MoreActions, context.Name)" Class="more"
+                <MudMenu Label="⋯" AriaLabel="@string.Format(PanelText.MoreActions, context.Name)" Class="more" PopoverClass="row-actions-popover" ListClass="row-actions-list"
                          AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
                     <SlotMenuItems Slot="PanelSlots.ApiKeyActions" Context="() => PanelData.Summary(context)"
                                    DividerAfter="true" OnDone="LoadAsync"/>

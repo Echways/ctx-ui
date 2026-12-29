@@ -1,0 +1,17 @@
+<Sheet>
+    <ChildContent>
+        <p>@Words.Count(PanelText.DisableInboundWarning, Clients)</p>
+        <a class="table-link" href="@ClientsAddress" target="_blank" rel="noopener">@PanelText.ViewInboundClients</a>
+    </ChildContent>
+    <Actions>
+        <button type="button" class="btn-quiet" @onclick="() => MudDialog.Cancel()">@PanelText.Cancel</button>
+        <button type="button" class="btn-danger" @onclick="() => MudDialog.Close()">@PanelText.DisableInbound</button>
+    </Actions>
+</Sheet>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public int Clients { get; set; }
+    [Parameter] public string ClientsAddress { get; set; } = "";
+}

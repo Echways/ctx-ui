@@ -1098,4 +1098,16 @@
   <data name="JournalInvalidPeriod" xml:space="preserve">
     <value>Конец периода должен быть позже начала.</value>
   </data>
+  <data name="DisableInboundQuestion" xml:space="preserve">
+    <value>Выключить inbound «{0}»?</value>
+  </data>
+  <data name="DisableInboundWarning" xml:space="preserve">
+    <value>Отключение закроет доступ к этому inbound’у для {number} {n, plural, one {привязанного клиента} few {привязанных клиентов} many {привязанных клиентов} other {привязанного клиента}}.</value>
+  </data>
+  <data name="ViewInboundClients" xml:space="preserve">
+    <value>Открыть список клиентов в новой вкладке</value>
+  </data>
+  <data name="DisableInbound" xml:space="preserve">
+    <value>Выключить inbound</value>
+  </data>
 </root>

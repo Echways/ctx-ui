@@ -12,10 +12,10 @@ public class ApiUsageTests
     private const string ToolCall =
         """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"echo","arguments":{}}}""";
 
-    private static Task<GatewayHost> StartAtAsync()
+    private static Task<GatewayHost> StartAtAsync(FakeTimeProvider? clock = null)
     {
         return GatewayHost.StartAsync(builder =>
-            builder.Services.AddSingleton<TimeProvider>(new FakeTimeProvider(Start)));
+            builder.Services.AddSingleton<TimeProvider>(clock ?? new FakeTimeProvider(Start)));
     }
 
     private static async Task<JsonElement> LogAsync(ApiClient api, string query = "")
@@ -28,8 +28,9 @@ public class ApiUsageTests
     [Fact]
     public async Task Call_shows_up_in_the_log_days_and_overview()
     {
+        var clock = new FakeTimeProvider(Start);
         await using var upstream = await FakeUpstream.StartAsync();
-        await using var gateway = await StartAtAsync();
+        await using var gateway = await StartAtAsync(clock);
         await gateway.AddInboundAsync("echo", upstream.McpUrl);
         var issued = await gateway.AddClientAsync("Иванов", ["echo"]);
         using var api = await ApiClient.IssueAsync(gateway);
@@ -38,6 +39,8 @@ public class ApiUsageTests
         await Eventually.TrueAsync(async () => (await LogAsync(api)).GetArrayLength() == 1, "вызов попал в журнал");
         var line = (await LogAsync(api, $"?clientId={issued.Client.Id}"))[0];
         var day = (await ApiClient.ReadAsync(await api.GetAsync("api/v1/usage/days?days=1")))[0];
+        // The overview's time window excludes its upper bound.
+        clock.Advance(TimeSpan.FromSeconds(1));
         var overview = await ApiClient.ReadAsync(await api.GetAsync("api/v1/overview"));
 
         Assert.Equal("Иванов", line.GetProperty("client").GetString());

@@ -18,7 +18,8 @@ public class PanelJournalFilterTests
         var issued = await gateway.AddClientAsync("Иванов", ["echo"]);
         var now = DateTimeOffset.UtcNow;
         var failure = new UsageRecord(issued.Client.Id, inbound.Id, now, UsageRecord.ToolsCall, "search & find",
-            35, UsageOutcome.UpstreamFailed) { Status = 500 };
+            35, UsageOutcome.UpstreamFailed)
+        { Status = 500 };
         await gateway.ArrangeAsync(services => services.GetRequiredService<UsageStore>().AppendAsync(
             Enumerable.Repeat(failure with { At = now.AddDays(-2) }, 201)
                 .Append(failure with { Tool = "other" })

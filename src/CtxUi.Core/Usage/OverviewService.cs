@@ -23,7 +23,9 @@ public sealed record Overview(
     int Failures,
     IReadOnlyList<InboundActivity> Inbounds,
     IReadOnlyList<DailyTotal> Days,
-    IReadOnlyList<Slot> Quarters);
+    IReadOnlyList<Slot> Quarters,
+    DateTimeOffset From,
+    DateTimeOffset Until);
 
 public sealed class OverviewService(CtxUiDbContext db, UsageStore usage, TimeProvider clock)
 {
@@ -43,7 +45,7 @@ public sealed class OverviewService(CtxUiDbContext db, UsageStore usage, TimePro
             .Select(group => new { InboundId = group.Key, Clients = group.Count() })
             .ToDictionaryAsync(row => row.InboundId, row => row.Clients, ct);
         var calls = (await db.UsageEvents.AsNoTracking()
-                .Where(call => call.At >= since)
+                .Where(call => call.At >= since && call.At < now)
                 .GroupBy(call => new
                 { call.InboundId, call.Outcome, IsToolCall = call.Method == UsageRecord.ToolsCall })
                 .Select(group => new
@@ -72,6 +74,8 @@ public sealed class OverviewService(CtxUiDbContext db, UsageStore usage, TimePro
                         .Sum(row => row.Count)))
                 .ToList(),
             await usage.DailyAsync(null, today.AddDays(1 - DaysShown), ct),
-            await new EventScope(db, MetricsFilter.All, timeline.From, timeline.Until).SlotsAsync(timeline, ct));
+            await new EventScope(db, MetricsFilter.All, timeline.From, timeline.Until).SlotsAsync(timeline, ct),
+            since,
+            now);
     }
 }

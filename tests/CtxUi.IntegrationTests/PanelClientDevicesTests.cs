@@ -42,6 +42,7 @@ public class PanelClientDevicesTests
 
         await Row(page, "Иванов")
             .GetByRole(AriaRole.Cell, new LocatorGetByRoleOptions { Name = "Иванов", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Изменить" }).ClickAsync();
         await Dialog(page).GetByLabel("Лимит устройств").FillAsync("3");
         await Dialog(page).GetByLabel("Постоянный ключ работает").UncheckAsync();
         await SaveAsync(page);

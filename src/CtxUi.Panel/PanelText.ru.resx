@@ -208,9 +208,6 @@
   <data name="DurationColumn" xml:space="preserve">
     <value>Длительность</value>
   </data>
-  <data name="JournalLimit" xml:space="preserve">
-    <value>Достигнут лимит журнала — {number} {n, plural, one {вызов} few {вызова} many {вызовов} other {вызова}}. Уточните фильтры, чтобы найти более ранние вызовы.</value>
-  </data>
   <data name="ApiDocs" xml:space="preserve">
     <value>Документация API</value>
   </data>
@@ -1109,5 +1106,26 @@
   </data>
   <data name="DisableInbound" xml:space="preserve">
     <value>Выключить inbound</value>
+  </data>
+  <data name="FailureJournal" xml:space="preserve">
+    <value>Открыть сбои upstream в журнале</value>
+  </data>
+  <data name="InboundFailureJournal" xml:space="preserve">
+    <value>Сбои upstream для {0}: {1}</value>
+  </data>
+  <data name="LoadEarlier" xml:space="preserve">
+    <value>Показать более ранние</value>
+  </data>
+  <data name="EventDetails" xml:space="preserve">
+    <value>Подробности</value>
+  </data>
+  <data name="EventTimeUtc" xml:space="preserve">
+    <value>Время (UTC)</value>
+  </data>
+  <data name="EventRequestBytes" xml:space="preserve">
+    <value>Запрос, байт</value>
+  </data>
+  <data name="EventResponseBytes" xml:space="preserve">
+    <value>Ответ, байт</value>
   </data>
 </root>

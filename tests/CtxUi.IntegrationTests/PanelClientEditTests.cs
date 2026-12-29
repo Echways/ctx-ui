@@ -116,7 +116,7 @@ public class PanelClientEditTests
     }
 
     [Fact]
-    public async Task Clicking_a_row_opens_the_client_for_editing()
+    public async Task Clicking_a_row_opens_the_client_card_with_an_edit_action()
     {
         await using var gateway = await GatewayHost.StartAsync();
         await gateway.AddInboundAsync("echo", "https://echo.example.org/mcp");
@@ -124,8 +124,10 @@ public class PanelClientEditTests
         await using var session = await PanelSession.SignInAsync(gateway);
         var page = await OpenClientsAsync(session);
 
-        await Row(page, "Иванов").GetByRole(AriaRole.Cell).First.ClickAsync();
+        await Row(page, "Иванов").GetByRole(AriaRole.Link, new() { Name = "Иванов" }).ClickAsync();
 
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Иванов" })).ToBeVisibleAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Изменить" }).ClickAsync();
         await Expect(Dialog(page)).ToContainTextAsync("Клиент «Иванов»");
     }
 }

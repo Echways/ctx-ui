@@ -766,3 +766,74 @@ svg.hz:focus-visible {
     text-decoration: underline;
     text-underline-offset: 3px;
 }
+
+.overview-failures {
+    color: inherit;
+    text-decoration: none;
+}
+
+.overview-failures + figcaption span:first-child {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.overview-failures::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+
+.ops-facts {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px 16px;
+    margin: 12px 0;
+}
+
+.ops-facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.tbl.journal-table .mud-table-body .journal-detail-cell {
+    white-space: normal;
+}
+
+.journal-details summary {
+    cursor: pointer;
+}
+
+.journal-details .ops-facts {
+    font-size: 13px;
+    text-align: start;
+}
+
+.block.client-card {
+    margin-block-start: 28px;
+}
+
+.client-card > .ops-facts {
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    max-width: 32rem;
+}
+
+.client-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-block-start: 16px;
+}
+
+.journal-details .ops-facts > :nth-child(-n + 2) {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 600px) {
+    .tbl.journal-table .mud-table-body .journal-detail-cell {
+        justify-content: flex-start;
+    }
+
+    .client-card > .ops-facts {
+        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    }
+}

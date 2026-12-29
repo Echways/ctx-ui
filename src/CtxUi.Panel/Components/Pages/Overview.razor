@@ -41,9 +41,15 @@ else
                         Second="@Words.Count(PanelText.FigureActive, _overview.ActiveClients)"/>
                 <Figure Value="_overview.SeenClients" First="@Words.Count(PanelText.FigureSeen, _overview.SeenClients)"
                         Second="@PanelText.FigureInDay"/>
-                <Figure Value="_overview.Failures" First="@Words.Count(PanelText.FigureFailures, _overview.Failures)"
-                        Second="@FailureShare"
-                        Alarm="_overview.Failures > 0"/>
+                <figure class="fig @(_overview.Failures > 0 ? "alarm" : null)" aria-label="@($"{FailureCount} {FailureCountLabel} {FailureShare}")">
+                    <a class="overview-failures" href="@FailureJournal()" aria-label="@PanelText.FailureJournal">
+                        <b style="--chars:@FailureCount.Length">@FailureCount</b>
+                    </a>
+                    <figcaption>
+                        <span>@FailureCountLabel</span>
+                        <span>@FailureShare</span>
+                    </figcaption>
+                </figure>
             </div>
 
             <section class="block">
@@ -73,7 +79,11 @@ else
                         <MudTd DataLabel="@PanelText.ClientCount" Class="num">@Words.OrDash(context.Clients)</MudTd>
                         <MudTd DataLabel="@PanelText.CallsInDayColumn" Class="num">@Words.OrDash(context.Calls)</MudTd>
                         <MudTd DataLabel="@PanelText.UpstreamFailuresColumn"
-                               Class="@(context.Failures > 0 ? "num bad-t" : "num")">@Words.OrDash(context.Failures)</MudTd>
+                               Class="@(context.Failures > 0 ? "num bad-t" : "num")">
+                            <a class="table-link" href="@FailureJournal(context.Id)"
+                               aria-label="@string.Format(PanelText.InboundFailureJournal, context.Slug, Words.Number(context.Failures))"
+                               @onclick:stopPropagation="true">@Words.OrDash(context.Failures)</a>
+                        </MudTd>
                     </RowTemplate>
                 </MudTable>
             </section>
@@ -95,9 +105,17 @@ else
     private DateTimeOffset? _loadedAt;
     private bool _grow;
 
+    private string FailureCount => Words.Number(_overview!.Failures);
+
+    private string FailureCountLabel => Words.Count(PanelText.FigureFailures, _overview!.Failures);
+
     private string FailureShare => _overview!.Calls == 0
         ? PanelText.NoCalls
         : string.Format(PanelText.FailureShare, Math.Round(100.0 * _overview.Failures / _overview.Calls, 1));
+
+    private string FailureJournal(Guid? inboundId = null) =>
+        JournalAddress.Of(new UsageFilter(InboundId: inboundId, Outcome: UsageOutcome.UpstreamFailed,
+            From: _overview!.From, Until: _overview.Until));
 
     protected override async Task OnInitializedAsync()
     {

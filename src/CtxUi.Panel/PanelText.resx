@@ -208,9 +208,6 @@
   <data name="DurationColumn" xml:space="preserve">
     <value>Duration</value>
   </data>
-  <data name="JournalLimit" xml:space="preserve">
-    <value>The journal reached its limit of {number} {n, plural, one {call} other {calls}}. Narrow the filters to find older calls.</value>
-  </data>
   <data name="ApiDocs" xml:space="preserve">
     <value>API docs</value>
   </data>
@@ -1109,5 +1106,26 @@ Paste the issuer address, the client ID and the secret here.</value>
   </data>
   <data name="DisableInbound" xml:space="preserve">
     <value>Disable inbound</value>
+  </data>
+  <data name="FailureJournal" xml:space="preserve">
+    <value>Open upstream failures in the journal</value>
+  </data>
+  <data name="InboundFailureJournal" xml:space="preserve">
+    <value>Upstream failures for {0}: {1}</value>
+  </data>
+  <data name="LoadEarlier" xml:space="preserve">
+    <value>Show earlier events</value>
+  </data>
+  <data name="EventDetails" xml:space="preserve">
+    <value>Details</value>
+  </data>
+  <data name="EventTimeUtc" xml:space="preserve">
+    <value>Time (UTC)</value>
+  </data>
+  <data name="EventRequestBytes" xml:space="preserve">
+    <value>Request, bytes</value>
+  </data>
+  <data name="EventResponseBytes" xml:space="preserve">
+    <value>Response, bytes</value>
   </data>
 </root>

@@ -19,10 +19,10 @@
         client.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)).ToList();
 }
 
-<PageHead Title="@Layout.TitleOf(PanelSections.Clients)" Count="matches?.Count"
+<PageHead Title="@Layout.TitleOf(PanelSections.Clients)" Count="@(clientId is null ? matches?.Count : null)"
           UpdatedAt="_clients is null ? null : _loadedAt" OnRefresh="LoadAsync">
     <Summary>
-        @if (matches is { Count: > 0 })
+        @if (clientId is null && matches is { Count: > 0 })
         {
             <span>@Words.Count(PanelText.ClientsSummary, matches.Count(client => ClientState.Of(client, _loadedAt) == ClientStatus.Active))</span>
         }
@@ -33,7 +33,7 @@
         {
             <a class="table-link" href="@journal">@PanelText.BackToJournal</a>
         }
-        @if (_clients is not null)
+        @if (_clients is not null && clientId is null)
         {
             <MudSelect T="Guid?" Value="InboundId" ValueChanged="@(id => Filter("inbound", id?.ToString()))"
                        Label="@PanelText.Inbound" Class="filter" Dense="true">
@@ -52,7 +52,7 @@
                 }
             </MudSelect>
         }
-        @if (_clients is { Count: > 0 })
+        @if (_clients is { Count: > 0 } && clientId is null)
         {
             <input class="line search" type="search" placeholder="@PanelText.SearchByName"
                    aria-label="@PanelText.SearchByName" autocomplete="off"
@@ -63,19 +63,46 @@
 </PageHead>
 <PageTopBlocks Section="@PanelSections.Clients"/>
 
-@if (ClientId is not null)
-{
-    <nav class="crumbs" aria-label="@PanelText.Client">
-        <Crumb Kind="@PanelText.Client" Value="@(_clients?.Find(client => client.Id == ClientId)?.Name ?? PanelText.Removed)"
-               Without="@Navigation.GetUriWithQueryParameter("client", (string?)null)"/>
-    </nav>
-}
-
 @if (matches is null)
 {
     <Placeholder/>
 }
-else if (_clients is { Count: 0 } && InboundId is null && State is null && ClientId is null)
+else if (clientId is not null)
+{
+    <nav class="crumbs" aria-label="@PanelText.Client">
+        <a class="table-link" href="clients">@PanelText.AllClients</a>
+    </nav>
+    @if (_clients?.Find(client => client.Id == clientId) is { } selected)
+    {
+        <section class="block client-card" aria-labelledby="client-card-name">
+            <h2 id="client-card-name">@selected.Name</h2>
+            <dl class="ops-facts">
+                <dt>@PanelText.State</dt>
+                <dd><Status Value="ClientState.Of(selected, _loadedAt)"/></dd>
+                <dt>@PanelText.ExpiryColumn</dt>
+                <dd>@(selected.ExpiresAt is { } expiry ? string.Format(PanelText.ExpiresOn, Viewer.Day(expiry)) : PanelText.NoExpiry)</dd>
+                <dt>@PanelText.Quota</dt>
+                <dd><Meter Used="QuotaPeriod.UsedCalls(selected, _loadedAt)" Limit="selected.QuotaCalls"/></dd>
+                <dt>@PanelText.LastSeenColumn</dt>
+                <dd>@(selected.LastUsedAt is { } seen ? Viewer.Minute(seen) : PanelText.NeverSeen)</dd>
+                <dt>@PanelText.Inbounds</dt>
+                <dd><code>@string.Join(", ", selected.Inbounds.Select(link => link.Inbound!.Slug).Order())</code></dd>
+            </dl>
+            <div class="client-card-actions">
+                <button type="button" class="btn-k" @onclick="() => ConnectAsync(selected)">@PanelText.Connection</button>
+                <button type="button" class="btn-k" @onclick="() => DevicesAsync(selected)">@PanelText.Devices</button>
+                <a class="btn-k" href="@JournalAddress.Of(new UsageFilter(ClientId: selected.Id))">@PanelText.ClientJournal</a>
+                <a class="btn-k" href="@MetricsAddress.Of(new MetricsFilter(selected.Id))">@PanelText.Metrics</a>
+                <button type="button" class="btn-k" @onclick="() => EditAsync(selected)">@PanelText.Edit</button>
+            </div>
+        </section>
+    }
+    else
+    {
+        <div class="empty"><p>@PanelText.NoMatchingClients</p></div>
+    }
+}
+else if (_clients is { Count: 0 } && InboundId is null && State is null)
 {
     <div class="empty">
         <h2>@PanelText.ClientsEmpty</h2>
@@ -98,7 +125,7 @@ else
             }
         </div>
     }
-    else if (search.Length > 0 || clientId is not null || inboundId is not null || stateFilter is not null)
+    else if (search.Length > 0 || inboundId is not null || stateFilter is not null)
     {
         @ClientTable(matches)
     }
@@ -129,7 +156,6 @@ else
 
     private List<Client>? _clients;
     private Dictionary<Guid, string> _inbounds = new();
-    private Guid? _openedClientId;
     private DateTimeOffset _loadedAt;
     private string? _search;
 
@@ -157,18 +183,7 @@ else
     private void Filter(string name, string? value) =>
         Navigation.NavigateTo(Navigation.GetUriWithQueryParameter(name, value));
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (_clients is null || ClientId == _openedClientId)
-            return;
-
-        _openedClientId = ClientId;
-        if (_clients.Find(client => client.Id == _openedClientId) is { } selected)
-        {
-            await EditAsync(selected);
-            StateHasChanged();
-        }
-    }
+    private static string ClientAddress(Guid id) => $"clients?client={id}";
 
     private static string GroupOf(Client client)
     {
@@ -178,7 +193,7 @@ else
 
     private RenderFragment ClientTable(IReadOnlyList<Client> clients) =>
         @<MudTable T="Client" Items="clients" Elevation="0" Class="tbl" RowClassFunc="RowClass"
-                  OnRowClick="@((TableRowClickEventArgs<Client> row) => EditAsync(row.Item!))">
+                  OnRowClick="@((TableRowClickEventArgs<Client> row) => Navigation.NavigateTo(ClientAddress(row.Item!.Id)))">
             <HeaderContent>
                 <MudTh>
                     <MudTableSortLabel T="Client" SortBy="@(client => client.Name)">@PanelText.Name</MudTableSortLabel>
@@ -201,8 +216,8 @@ else
             </HeaderContent>
             <RowTemplate Context="client">
                 <MudTd Class="name">
-                    <button type="button" class="row-open" @onclick="() => EditAsync(client)"
-                            @onclick:stopPropagation="true">@client.Name</button>
+                    <a class="table-link" href="@ClientAddress(client.Id)"
+                       @onclick:stopPropagation="true">@client.Name</a>
                 </MudTd>
                 <MudTd DataLabel="@PanelText.State">
                     <Status Value="ClientState.Of(client, _loadedAt)"/>

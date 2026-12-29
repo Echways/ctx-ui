@@ -108,6 +108,24 @@ public class PanelOverviewTests
         await Expect(Row(page, today).GetByRole(AriaRole.Cell).Nth(2)).ToHaveTextAsync("3");
         await Expect(Row(page, today).GetByRole(AriaRole.Cell).Nth(3)).ToHaveTextAsync("1");
         await Expect(Row(page, today).GetByRole(AriaRole.Cell).Nth(4)).ToHaveTextAsync("–");
+
+        var failures = page.GetByRole(AriaRole.Link, new() { Name = "Открыть сбои upstream в журнале" });
+        var filter = await failures.GetAttributeAsync("href");
+        await Row(page, "/mcp/broken").GetByRole(AriaRole.Link, new() { Name = "Сбои upstream для broken: 1" })
+            .ClickAsync();
+        await Expect(page.Locator(".journal-table details")).ToHaveCountAsync(1);
+        var all = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(new Uri(page.Url), filter!).Query);
+        var scoped = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(page.Url).Query);
+        Assert.Equal("UpstreamFailed", scoped["outcome"].ToString());
+        Assert.False(all.ContainsKey("inbound"));
+        Assert.True(scoped.ContainsKey("inbound"));
+        Assert.Equal(all["from"].ToString(), scoped["from"].ToString());
+        Assert.Equal(all["until"].ToString(), scoped["until"].ToString());
+
+        await page.GoBackAsync();
+        await failures.ClickAsync();
+        await Expect(page.Locator(".journal-table details")).ToHaveCountAsync(1);
+        Assert.DoesNotContain("inbound=", page.Url);
     }
 
     [Fact]

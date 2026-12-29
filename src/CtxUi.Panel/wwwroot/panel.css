@@ -761,6 +761,14 @@ svg.hz:focus-visible {
     max-width: 100%;
 }
 
+.journal-history {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-block-end: 16px;
+}
+
 .table-link {
     color: inherit;
     text-decoration: underline;

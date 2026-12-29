@@ -718,3 +718,51 @@ svg.hz:focus-visible {
     background-color: var(--wash);
     color: var(--mist);
 }
+
+.journal-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 12px;
+    margin-block: 0 16px;
+}
+
+.journal-filters label {
+    display: grid;
+    gap: 4px;
+    font-size: 13px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.journal-filters label.journal-no-tool {
+    display: flex;
+    align-items: center;
+    min-height: var(--control-height);
+}
+
+.journal-filters ~ .crumbs {
+    margin-block-start: 0;
+}
+
+.journal-filters input[type="datetime-local"] {
+    width: 15rem;
+}
+
+.journal-filters input[type="text"] {
+    width: 11rem;
+}
+
+.journal-filters input[type="number"] {
+    width: 7em;
+}
+
+.journal-filters input.line {
+    max-width: 100%;
+}
+
+.table-link {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}

@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Playwright;
+using Microsoft.Extensions.DependencyInjection;
+using CtxUi.Core.Usage;
 using static CtxUi.IntegrationTests.JournalPages;
 using static Microsoft.Playwright.Assertions;
 
@@ -8,6 +10,51 @@ namespace CtxUi.IntegrationTests;
 
 public class PanelJournalFilterTests
 {
+    [Fact]
+    public async Task Period_tool_and_status_filters_keep_their_values_after_opening_a_client()
+    {
+        await using var gateway = await GatewayHost.StartAsync();
+        var inbound = await gateway.AddInboundAsync("echo", "https://echo.example.org/mcp");
+        var issued = await gateway.AddClientAsync("Иванов", ["echo"]);
+        var now = DateTimeOffset.UtcNow;
+        var failure = new UsageRecord(issued.Client.Id, inbound.Id, now, UsageRecord.ToolsCall, "search & find",
+            35, UsageOutcome.UpstreamFailed)
+        { Status = 500 };
+        await gateway.ArrangeAsync(services => services.GetRequiredService<UsageStore>().AppendAsync(
+            Enumerable.Repeat(failure with { At = now.AddDays(-2) }, 201)
+                .Append(failure with { Tool = "other" })
+                .Append(failure with { Status = 502 })
+                .Append(failure with { At = now.AddDays(2) })
+                .Append(failure).ToArray()));
+        await using var session = await PanelSession.SignInAsync(gateway);
+        var page = await OpenJournalAsync(session);
+
+        var limit = page.GetByText("Достигнут лимит журнала", new() { Exact = false });
+        await Expect(limit).ToBeVisibleAsync();
+        var from = page.GetByLabel("С (UTC)", new() { Exact = true });
+        var until = page.GetByLabel("До (UTC)", new() { Exact = true });
+        var tool = page.GetByLabel("Инструмент", new() { Exact = true });
+        var status = page.GetByLabel("HTTP", new() { Exact = true });
+        await from.FillAsync(now.AddDays(-1).ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture));
+        await until.FillAsync(now.AddDays(1).ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture));
+        await tool.FillAsync("search & find");
+        await status.FillAsync("500");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Применить фильтры" }).ClickAsync();
+        await Expect(Rows(page)).ToHaveCountAsync(3);
+        await Expect(limit).ToHaveCountAsync(0);
+        var journalUrl = page.Url;
+
+        await Rows(page).GetByRole(AriaRole.Link, new() { Name = "Иванов" }).ClickAsync();
+        var client = page.GetByRole(AriaRole.Dialog);
+        await Expect(client).ToContainTextAsync("Клиент «Иванов»");
+        await client.GetByRole(AriaRole.Button, new() { Name = "Отмена" }).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Вернуться в журнал" }).ClickAsync();
+        await Expect(Rows(page)).ToHaveCountAsync(3);
+        Assert.Equal(journalUrl, page.Url);
+        await Expect(tool).ToHaveValueAsync("search & find");
+        await Expect(status).ToHaveValueAsync("500");
+    }
+
     [Fact]
     public async Task Address_and_outcome_filters_combine_with_the_client_and_survive_reload()
     {

@@ -5,17 +5,53 @@
 @inject Act Act
 @inject TimeProvider Clock
 @inject ViewerTime Viewer
+@inject NavigationManager Navigation
 
-<PageHead Title="@Layout.TitleOf(PanelSections.Clients)" Count="_clients?.Count"
+@{
+    var search = _search?.Trim() ?? "";
+    var clientId = ClientId;
+    var inboundId = InboundId;
+    var stateFilter = State;
+    var matches = _clients?.Where(client =>
+        (clientId is null || client.Id == clientId) &&
+        (inboundId is null || client.Inbounds.Any(link => link.InboundId == inboundId)) &&
+        (stateFilter is null || ClientState.Of(client, _loadedAt) == stateFilter) &&
+        client.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)).ToList();
+}
+
+<PageHead Title="@Layout.TitleOf(PanelSections.Clients)" Count="matches?.Count"
           UpdatedAt="_clients is null ? null : _loadedAt" OnRefresh="LoadAsync">
     <Summary>
-        @if (_clients is { Count: > 0 })
+        @if (matches is { Count: > 0 })
         {
-            <span>@Words.Count(PanelText.ClientsSummary, _clients.Count(client => ClientState.Of(client, _loadedAt) == ClientStatus.Active))</span>
+            <span>@Words.Count(PanelText.ClientsSummary, matches.Count(client => ClientState.Of(client, _loadedAt) == ClientStatus.Active))</span>
         }
     </Summary>
     <Actions>
         <PageButtons Section="@PanelSections.Clients" OnDone="LoadAsync"/>
+        @if (JournalReturn is { } journal)
+        {
+            <a class="table-link" href="@journal">@PanelText.BackToJournal</a>
+        }
+        @if (_clients is not null)
+        {
+            <MudSelect T="Guid?" Value="InboundId" ValueChanged="@(id => Filter("inbound", id?.ToString()))"
+                       Label="@PanelText.Inbound" Class="filter" Dense="true">
+                <MudSelectItem T="Guid?" Value="@((Guid?)null)">@PanelText.AllInbounds</MudSelectItem>
+                @foreach (var (id, slug) in _inbounds.OrderBy(pair => pair.Value, StringComparer.CurrentCultureIgnoreCase))
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)id)">@slug</MudSelectItem>
+                }
+            </MudSelect>
+            <MudSelect T="ClientStatus?" Value="State" ValueChanged="@(state => Filter("state", state?.ToString()))"
+                       Label="@PanelText.State" Class="filter" Dense="true">
+                <MudSelectItem T="ClientStatus?" Value="@((ClientStatus?)null)">@PanelText.AllStates</MudSelectItem>
+                @foreach (var state in States)
+                {
+                    <MudSelectItem T="ClientStatus?" Value="@((ClientStatus?)state)">@ClientState.Text(state)</MudSelectItem>
+                }
+            </MudSelect>
+        }
         @if (_clients is { Count: > 0 })
         {
             <input class="line search" type="search" placeholder="@PanelText.SearchByName"
@@ -27,58 +63,112 @@
 </PageHead>
 <PageTopBlocks Section="@PanelSections.Clients"/>
 
-@if (_clients is null)
+@if (ClientId is not null)
+{
+    <nav class="crumbs" aria-label="@PanelText.Client">
+        <Crumb Kind="@PanelText.Client" Value="@(_clients?.Find(client => client.Id == ClientId)?.Name ?? PanelText.Removed)"
+               Without="@Navigation.GetUriWithQueryParameter("client", (string?)null)"/>
+    </nav>
+}
+
+@if (matches is null)
 {
     <Placeholder/>
 }
-else if (_clients.Count == 0)
+else if (_clients is { Count: 0 } && InboundId is null && State is null && ClientId is null)
 {
     <div class="empty">
         <h2>@PanelText.ClientsEmpty</h2>
         <button type="button" class="btn-k pigment" @onclick="AddAsync">@PanelText.AddClient</button>
     </div>
 }
-else if (!string.IsNullOrWhiteSpace(_search))
+else
 {
-    var search = _search.Trim();
-    var matches = _clients.Where(client => client.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)).ToList();
-    if (matches.Count > 0)
+    if (matches.Count == 0)
+    {
+        <div class="empty">
+            @if (search.Length > 0)
+            {
+                <p>@string.Format(PanelText.ClientsNotFound, search)</p>
+                <button type="button" class="btn-quiet" @onclick="() => _search = null">@PanelText.ClearSearch</button>
+            }
+            else
+            {
+                <p>@PanelText.NoMatchingClients</p>
+            }
+        </div>
+    }
+    else if (search.Length > 0 || clientId is not null || inboundId is not null || stateFilter is not null)
     {
         @ClientTable(matches)
     }
     else
     {
-        <div class="empty">
-            <p>@string.Format(PanelText.ClientsNotFound, search)</p>
-            <button type="button" class="btn-quiet" @onclick="() => _search = null">@PanelText.ClearSearch</button>
-        </div>
-    }
-}
-else
-{
-    var groups = _clients.ToLookup(GroupOf);
-    foreach (var group in groups.Where(group => group.Key.Length > 0)
-                 .OrderBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase))
-    {
-        var members = group.ToList();
-        <Catalog @key="group.Key" Title="@group.Key" Count="members.Count">
-            @ClientTable(members)
-        </Catalog>
-    }
+        var groups = matches.ToLookup(GroupOf);
+        foreach (var group in groups.Where(group => group.Key.Length > 0)
+                     .OrderBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase))
+        {
+            var members = group.ToList();
+            <Catalog @key="group.Key" Title="@group.Key" Count="members.Count">
+                @ClientTable(members)
+            </Catalog>
+        }
 
-    var ungrouped = groups[""].ToList();
-    if (ungrouped.Count > 0)
-    {
-        @ClientTable(ungrouped)
+        var ungrouped = groups[""].ToList();
+        if (ungrouped.Count > 0)
+        {
+            @ClientTable(ungrouped)
+        }
     }
 }
 
 <PageBottomBlocks Section="@PanelSections.Clients"/>
 
 @code {
+    private static readonly ClientStatus[] States = Enum.GetValues<ClientStatus>();
+
     private List<Client>? _clients;
+    private Dictionary<Guid, string> _inbounds = new();
+    private Guid? _openedClientId;
     private DateTimeOffset _loadedAt;
     private string? _search;
+
+    [SupplyParameterFromQuery(Name = "client")]
+    private string? ClientQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "inbound")]
+    private string? InboundQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "state")]
+    private string? StateQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "journal")]
+    private string? JournalQuery { get; set; }
+
+    private string? JournalReturn => JournalQuery is "" || JournalQuery?.StartsWith('?') == true
+        ? "journal" + JournalQuery
+        : null;
+
+    private Guid? ClientId => Guid.TryParse(ClientQuery, out var id) ? id : null;
+    private Guid? InboundId => Guid.TryParse(InboundQuery, out var id) ? id : null;
+    private ClientStatus? State => Enum.TryParse<ClientStatus>(StateQuery, true, out var state) &&
+                                  States.Contains(state) ? state : null;
+
+    private void Filter(string name, string? value) =>
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter(name, value));
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_clients is null || ClientId == _openedClientId)
+            return;
+
+        _openedClientId = ClientId;
+        if (_clients.Find(client => client.Id == _openedClientId) is { } selected)
+        {
+            await EditAsync(selected);
+            StateHasChanged();
+        }
+    }
 
     private static string GroupOf(Client client)
     {
@@ -176,7 +266,12 @@ else
 
     private async Task LoadAsync()
     {
-        _clients = await Backend.ReadAsync(services => services.GetRequiredService<ClientService>().ListAsync());
+        (_clients, _inbounds) = await Backend.ReadAsync(async services =>
+        {
+            var clients = await services.GetRequiredService<ClientService>().ListAsync();
+            var inbounds = await services.GetRequiredService<InboundService>().SlugsAsync();
+            return (clients, inbounds);
+        });
         _loadedAt = Clock.GetUtcNow();
     }
 

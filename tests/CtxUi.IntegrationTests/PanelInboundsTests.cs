@@ -1,4 +1,6 @@
 using System.Net;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.Playwright;
 using static CtxUi.IntegrationTests.InboundPages;
 using static Microsoft.Playwright.Assertions;
@@ -21,16 +23,27 @@ public class PanelInboundsTests
     }
 
     [Fact]
-    public async Task Switch_closes_and_reopens_the_inbound_at_once()
+    public async Task Switch_requires_confirmation_to_disable_an_inbound_with_clients()
     {
         await using var upstream = await FakeUpstream.StartAsync();
         await using var gateway = await StartWithoutPollingAsync();
-        await gateway.AddInboundAsync("echo", upstream.McpUrl);
+        var inbound = await gateway.AddInboundAsync("echo", upstream.McpUrl);
         var issued = await gateway.AddClientAsync("Иванов", ["echo"]);
         await using var session = await PanelSession.SignInAsync(gateway);
         var page = await OpenInboundsAsync(session);
 
-        await Row(page, "echo").GetByRole(AriaRole.Switch).UncheckAsync();
+        var toggle = Row(page, "echo").GetByRole(AriaRole.Switch);
+        await toggle.UncheckAsync();
+        await Expect(Dialog(page)).ToContainTextAsync("для 1 привязанного клиента");
+        await Expect(Dialog(page).GetByRole(AriaRole.Link)).ToHaveAttributeAsync(
+            "href", $"clients?inbound={inbound.Id}");
+        await Dialog(page).GetByRole(AriaRole.Button, new() { Name = "Отмена" }).ClickAsync();
+        await Expect(toggle).ToBeCheckedAsync();
+        using var kept = await gateway.Http.SendAsync(GatewayHost.Post("/mcp/echo", issued.Token));
+        Assert.Equal(HttpStatusCode.OK, kept.StatusCode);
+
+        await toggle.UncheckAsync();
+        await Dialog(page).GetByRole(AriaRole.Button, new() { Name = "Выключить inbound" }).ClickAsync();
         await Expect(page.GetByText("Inbound «echo» выключен")).ToBeVisibleAsync();
         using var closed = await gateway.Http.SendAsync(GatewayHost.Post("/mcp/echo", issued.Token));
 
@@ -40,6 +53,39 @@ public class PanelInboundsTests
 
         Assert.Equal(HttpStatusCode.NotFound, closed.StatusCode);
         Assert.Equal(HttpStatusCode.OK, open.StatusCode);
+    }
+
+    [Fact]
+    public async Task Client_count_opens_a_list_that_can_be_narrowed_to_expired_clients()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        await using var gateway = await GatewayHost.StartAsync(builder => builder.Services.AddSingleton<TimeProvider>(clock));
+        var echo = await gateway.AddInboundAsync("echo", "https://echo.example.org/mcp");
+        await gateway.AddInboundAsync("docs", "https://docs.example.org/mcp");
+        await gateway.AddClientAsync("Иванов", ["echo"]);
+        var expiry = clock.GetUtcNow().AddMinutes(1);
+        await gateway.AddClientAsync("Петров", ["echo"], expiresAt: expiry);
+        await gateway.AddClientAsync("Сидоров", ["docs"], expiresAt: expiry);
+        clock.Advance(TimeSpan.FromMinutes(2));
+        await using var session = await PanelSession.SignInAsync(gateway);
+        var page = await OpenInboundsAsync(session);
+
+        await Row(page, "echo").GetByRole(AriaRole.Link, new() { Name = "2", Exact = true }).ClickAsync();
+        var rows = page.GetByRole(AriaRole.Row);
+        await Expect(rows.Filter(new() { HasText = "Иванов" })).ToBeVisibleAsync();
+        await Expect(rows.Filter(new() { HasText = "Петров" })).ToBeVisibleAsync();
+        await Expect(rows.Filter(new() { HasText = "Сидоров" })).ToHaveCountAsync(0);
+
+        await page.GetByRole(AriaRole.Combobox, new() { Name = "Состояние", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Option, new() { Name = "истёк", Exact = true }).ClickAsync();
+        await Expect(rows.Filter(new() { HasText = "Петров" })).ToBeVisibleAsync();
+        await Expect(rows.Filter(new() { HasText = "Иванов" })).ToHaveCountAsync(0);
+        Assert.Contains($"inbound={echo.Id}", page.Url);
+        Assert.Contains("state=Expired", page.Url);
+
+        await page.ReloadAsync();
+        await Expect(rows.Filter(new() { HasText = "Петров" })).ToBeVisibleAsync();
+        await Expect(rows.Filter(new() { HasText = "Сидоров" })).ToHaveCountAsync(0);
     }
 
     [Fact]

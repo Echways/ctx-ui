@@ -64,12 +64,14 @@ else
             <MudTd DataLabel="@PanelText.Title">@context.Inbound.Name</MudTd>
             <MudTd DataLabel="@PanelText.McpServer"><code
                     title="@context.Inbound.Url">@Words.Middle(context.Inbound.Url ?? "", 44)</code></MudTd>
-            <MudTd DataLabel="@PanelText.ClientCount" Class="num">@Words.OrDash(context.Clients)</MudTd>
+            <MudTd DataLabel="@PanelText.ClientCount" Class="num">
+                <a class="table-link" href="@context.ClientsAddress" @onclick:stopPropagation="true">@Words.Number(context.Clients)</a>
+            </MudTd>
             <MudTd DataLabel="@PanelText.Enabled">
                 <span @onclick:stopPropagation="true">
-                    <MudSwitch T="bool" Value="context.Inbound.Enabled"
+                    <MudSwitch @key="context" T="bool" Value="context.Inbound.Enabled"
                                aria-label="@string.Format(PanelText.InboundTitle, context.Inbound.Slug)"
-                               ValueChanged="@(enabled => SwitchAsync(context.Inbound, enabled))"/>
+                               ValueChanged="@(enabled => SwitchAsync(context, enabled))"/>
                 </span>
             </MudTd>
             <MudTd Class="acts">
@@ -139,12 +141,38 @@ else
             await LoadAsync();
     }
 
-    private async Task SwitchAsync(Inbound inbound, bool enabled)
+    private async Task SwitchAsync(Row row, bool enabled)
     {
+        var inbound = row.Inbound;
+        if (!enabled && await CurrentClientCountAsync(inbound.Id) is > 0 and var count)
+        {
+            var parameters = new DialogParameters<DisableInboundDialog>
+            {
+                { dialog => dialog.Clients, count },
+                { dialog => dialog.ClientsAddress, row.ClientsAddress }
+            };
+            var dialog = await Dialogs.ShowSheetAsync<DisableInboundDialog>(
+                string.Format(PanelText.DisableInboundQuestion, inbound.Slug), parameters);
+            if (await dialog.Result is not { Canceled: false })
+            {
+                await LoadAsync();
+                return;
+            }
+        }
+
         await Act.RunAsync(
             () => Backend.ChangeAsync(services => services.GetRequiredService<InboundService>().SetEnabledAsync(inbound.Slug, enabled)),
             string.Format(enabled ? PanelText.InboundEnabled : PanelText.InboundDisabled, inbound.Slug));
         await LoadAsync();
+    }
+
+    private Task<int> CurrentClientCountAsync(Guid inboundId)
+    {
+        return Backend.ReadAsync(async services =>
+        {
+            var counts = await services.GetRequiredService<InboundService>().ClientCountsAsync();
+            return counts.GetValueOrDefault(inboundId);
+        });
     }
 
     private async Task RemoveAsync(Row row)
@@ -159,6 +187,9 @@ else
         }
     }
 
-    private sealed record Row(Inbound Inbound, int Clients);
+    private sealed record Row(Inbound Inbound, int Clients)
+    {
+        public string ClientsAddress => $"clients?inbound={Inbound.Id}";
+    }
 
 }

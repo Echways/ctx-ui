@@ -601,6 +601,11 @@ svg.hz:focus-visible {
     display: none;
 }
 
+.provider > summary:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+}
+
 .provider summary:hover, .provider[open] summary {
     background-color: var(--wash);
 }
@@ -621,6 +626,16 @@ svg.hz:focus-visible {
 
 .provider[open] summary::after {
     transform: translateY(2px) rotate(225deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .provider > summary::after {
+        transition: transform 180ms ease-out;
+    }
+
+    .provider[open] > .provider-body {
+        animation: appear 180ms ease-out;
+    }
 }
 
 .provider-name {

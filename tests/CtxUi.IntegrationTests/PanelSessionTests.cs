@@ -16,7 +16,8 @@ public class PanelSessionTests
 
         await Expect(session.Page.GetByLabel("Пароль")).ToBeVisibleAsync();
         await session.FillLoginAsync("root", session.Password);
-        await Expect(session.Page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Неверный логин или пароль");
+        await Expect(session.Page.Locator(".entrance-top").GetByRole(AriaRole.Alert))
+            .ToContainTextAsync("Неверный логин или пароль");
     }
 
     [Fact]

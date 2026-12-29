@@ -1024,3 +1024,17 @@ svg.hz:focus-visible {
         transform: scale(0.97);
     }
 }
+
+.key-issue-result .kf {
+    margin-block-end: 12px;
+}
+
+.key-issue-result h3 {
+    margin: 0 0 12px;
+    font: 600 16px/24px var(--sans);
+}
+
+.key-issue-action[aria-disabled="true"] {
+    opacity: 0.65;
+    cursor: progress;
+}

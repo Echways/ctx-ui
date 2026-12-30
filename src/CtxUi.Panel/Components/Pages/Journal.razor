@@ -18,6 +18,10 @@
         <MudSelect T="Guid?" Value="_filter.ClientId" ValueChanged="@(id => Filter("client", id?.ToString()))" Label="@PanelText.Client" Class="filter"
                    Dense="true">
             <MudSelectItem T="Guid?" Value="@((Guid?)null)">@PanelText.AllClients</MudSelectItem>
+            @if (_filter.ClientId is { } missingClient && !_clients.ContainsKey(missingClient))
+            {
+                <MudSelectItem T="Guid?" Value="@((Guid?)missingClient)">@PanelText.Removed</MudSelectItem>
+            }
             @foreach (var (id, name) in _clients.OrderBy(pair => pair.Value, StringComparer.CurrentCultureIgnoreCase))
             {
                 <MudSelectItem T="Guid?" Value="@((Guid?)id)">@name</MudSelectItem>
@@ -26,6 +30,10 @@
         <MudSelect T="Guid?" Value="_filter.InboundId" ValueChanged="@(id => Filter("inbound", id?.ToString()))"
                    Label="@PanelText.Inbound" Class="filter" Dense="true">
             <MudSelectItem T="Guid?" Value="@((Guid?)null)">@PanelText.AllInbounds</MudSelectItem>
+            @if (_filter.InboundId is { } missingInbound && !_inbounds.ContainsKey(missingInbound))
+            {
+                <MudSelectItem T="Guid?" Value="@((Guid?)missingInbound)">@PanelText.Removed</MudSelectItem>
+            }
             @foreach (var (id, slug) in _inbounds.OrderBy(pair => pair.Value, StringComparer.CurrentCultureIgnoreCase))
             {
                 <MudSelectItem T="Guid?" Value="@((Guid?)id)">@slug</MudSelectItem>
@@ -44,15 +52,43 @@
 <PageTopBlocks Section="@PanelSections.Journal"/>
 <AutoRefresh OnTick="AutoRefreshAsync"/>
 
-<form class="journal-filters" @onsubmit="ApplyFilters" @onsubmit:preventDefault>
+<div class="journal-toggle">
+    <button type="button" class="link" aria-controls="journal-fields" aria-expanded="@(_collapsed ? "false" : "true")"
+            @onclick="() => _collapsed = !_collapsed">
+        @(_collapsed ? PanelText.ShowFilters : PanelText.HideFilters)
+    </button>
+    @if (Edited)
+    {
+        <span class="note" role="status">@PanelText.JournalDraft</span>
+    }
+</div>
+<form id="journal-fields" hidden="@_collapsed" class="journal-filters" @onsubmit="ApplyFilters" @onsubmit:preventDefault @onkeydown="DiscardOnEscape">
+    <div class="journal-range" role="group" aria-label="@PanelText.JournalRange">
+        <button type="button" class="link" @onclick="() => SetRange(1)">@PanelText.JournalHour</button>
+        <button type="button" class="link" @onclick="() => SetRange(24)">@PanelText.JournalDay</button>
+        <button type="button" class="link" @onclick="() => SetRange(null)">@PanelText.JournalAnyTime</button>
+    </div>
     <label>@PanelText.JournalFromUtc
-        <input class="line" type="datetime-local" step="1" value="@_from" @onchange="e => _from = e.Value?.ToString()"/>
+        <input class="line" type="datetime-local" step="1" value="@_from" aria-invalid="@(_invalidPeriod ? "true" : null)"
+               aria-describedby="@(_invalidPeriod ? "period-error" : null)" @onchange="e => ChangeDate(e, true)"/>
     </label>
     <label>@PanelText.JournalUntilUtc
-        <input class="line" type="datetime-local" step="1" value="@_until" @onchange="e => _until = e.Value?.ToString()"/>
+        <input class="line" type="datetime-local" step="1" @ref="_endInput" value="@_until" aria-invalid="@(_invalidPeriod ? "true" : null)"
+               aria-describedby="@(_invalidPeriod ? "period-error" : null)" @onchange="e => ChangeDate(e, false)"/>
     </label>
+    <label>@PanelText.Method
+        <input class="line" type="text" list="journal-methods" spellcheck="false" autocapitalize="none"
+               @bind="_method" @bind:event="oninput"/>
+    </label>
+    <datalist id="journal-methods">
+        @foreach (var methodName in MethodSuggestions)
+        {
+            <option value="@methodName"></option>
+        }
+    </datalist>
     <label>@PanelText.Tool
-        <input class="line" type="text" list="journal-tools" @bind="_tool" disabled="@_withoutTool"/>
+        <input class="line" type="text" list="journal-tools" spellcheck="false" autocapitalize="none"
+               @bind="_tool" @bind:event="oninput" disabled="@_withoutTool"/>
     </label>
     <datalist id="journal-tools">
         @foreach (var tool in ToolSuggestions)
@@ -61,24 +97,47 @@
         }
     </datalist>
     <label>HTTP
-        <input class="line" type="number" min="0" max="599" @bind="_status"/>
+        <input class="line" type="number" inputmode="numeric" min="0" max="599" @bind="_status"/>
     </label>
     <label class="journal-no-tool"><input type="checkbox" @bind="_withoutTool"/> @PanelText.NoTool</label>
     <button type="submit" class="btn-k">@PanelText.ApplyFilters</button>
+    @if (Edited)
+    {
+        <button type="button" class="btn-k" @onclick="Restore">@PanelText.JournalUndo</button>
+    }
     @if (HasFilters)
     {
         <a class="btn-k" href="@JournalAddress.Of(default)">@PanelText.JournalClearFilters</a>
     }
 </form>
-@if (_invalidPeriod)
+@if (!_collapsed && _invalidPeriod)
 {
-    <p class="form-error" role="alert">@PanelText.JournalInvalidPeriod</p>
+    <p id="period-error" class="form-error" role="alert">@PanelText.JournalInvalidPeriod</p>
 }
 
-@if (_filter.From is not null || _filter.Until is not null || _filter.Method is not null ||
-     _filter.Tool is not null || _filter.WithoutTool || _filter.Status is not null)
+@if (!_collapsed && Conflict)
+{
+    <p class="form-error" role="alert">@PanelText.JournalConflict</p>
+}
+
+@if (HasFilters)
 {
     <nav class="crumbs" aria-label="@PanelText.MetricsFilter">
+        @if (_filter.ClientId is { } client)
+        {
+            <Crumb Kind="@PanelText.Client" Value="@_clients.GetValueOrDefault(client, PanelText.Removed)"
+                   Without="@JournalAddress.Of(_filter with { ClientId = null })"/>
+        }
+        @if (_filter.InboundId is { } inbound)
+        {
+            <Crumb Kind="@PanelText.Inbound" Value="@_inbounds.GetValueOrDefault(inbound, PanelText.Removed)" Code="true"
+                   Without="@JournalAddress.Of(_filter with { InboundId = null })"/>
+        }
+        @if (_filter.Outcome is { } outcomeFilter)
+        {
+            <Crumb Kind="@PanelText.OutcomeColumn" Value="@UsageOutcomes.Text(outcomeFilter)"
+                   Without="@JournalAddress.Of(_filter with { Outcome = null })"/>
+        }
         @if (_filter.From is not null || _filter.Until is not null)
         {
             <Crumb Kind="@PanelText.Period" Value="@Interval"
@@ -96,7 +155,7 @@
         }
         @if (_filter.Status is { } status)
         {
-            <Crumb Kind="HTTP" Value="@(status == 0 ? "—" : Words.Number(status))" Code="true"
+            <Crumb Kind="HTTP" Value="@(status == 0 ? PanelText.JournalNoStatus : Words.Number(status))" Code="true"
                    Without="@JournalAddress.Of(_filter with { Status = null })"/>
         }
     </nav>
@@ -108,7 +167,7 @@
 }
 else if (_lines.Count == 0)
 {
-    <div class="empty">
+    <div class="empty" role="status">
         <p>@(HasFilters ? PanelText.JournalNoMatches : PanelText.JournalEmpty)</p>
     </div>
 }
@@ -130,7 +189,7 @@ else
                    Class="day-row">@(((DateOnly)context.Key!).ToString("d MMMM", CultureInfo.CurrentCulture))</MudTd>
         </GroupHeaderTemplate>
         <RowTemplate>
-            <MudTd><code>@Words.Clock(context.At, TimeZoneInfo.Utc, true)</code></MudTd>
+            <MudTd DataLabel="@PanelText.TimeColumn"><code>@Words.Clock(context.At, TimeZoneInfo.Utc, true)</code></MudTd>
             <MudTd DataLabel="@PanelText.Client">
                 @if (_clients.TryGetValue(context.ClientId, out var name))
                 {
@@ -158,7 +217,7 @@ else
                    Class="num">@string.Format(PanelText.Milliseconds, Words.Number(context.DurationMs))</MudTd>
             <MudTd Class="journal-detail-cell">
                 <details @key="context.Id" class="journal-details">
-                    <summary class="table-link">@PanelText.EventDetails</summary>
+                    <summary class="table-link" aria-label="@($"{PanelText.EventDetails} · {context.Method} {context.Tool} · {context.At.UtcDateTime:HH:mm:ss.fff} UTC")">@PanelText.EventDetails</summary>
                     <dl class="ops-facts">
                         <dt>@PanelText.EventTimeUtc</dt>
                         <dd><time datetime="@context.At.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)">@context.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)</time></dd>
@@ -171,6 +230,22 @@ else
                         <dt>@PanelText.EventResponseBytes</dt>
                         <dd>@Words.Number(context.ResponseBytes)</dd>
                     </dl>
+                    <nav class="journal-refine" aria-label="@PanelText.JournalSimilar">
+                        @if (_filter.Method != context.Method)
+                        {
+                            <a class="table-link" href="@JournalAddress.Of(_filter with { Method = context.Method })">@context.Method</a>
+                        }
+                        @if (context.Tool is { } eventTool && _filter.Tool != eventTool)
+                        {
+                            <a class="table-link" href="@JournalAddress.Of(_filter with { Tool = eventTool, WithoutTool = false })">@eventTool</a>
+                        }
+                        @if (_filter.Status != context.Status)
+                        {
+                            <a class="table-link" href="@JournalAddress.Of(_filter with { Status = context.Status })">
+                                @(context.Status == 0 ? PanelText.JournalNoStatus : $"HTTP {context.Status}")
+                            </a>
+                        }
+                    </nav>
                 </details>
             </MudTd>
         </RowTemplate>
@@ -180,9 +255,13 @@ else
         <div class="tail journal-history">
             @if (_hasEarlier)
             {
-                <button type="button" class="btn-k" disabled="@_loadingEarlier" @onclick="LoadEarlierAsync">
-                    @PanelText.LoadEarlier
+                <button type="button" class="btn-k" disabled="@_loadingEarlier" aria-busy="@(_loadingEarlier ? "true" : "false")" @onclick="LoadEarlierAsync">
+                    @(_loadingEarlier ? PanelText.JournalLoading : PanelText.LoadEarlier)
                 </button>
+            }
+            else if (_browsingEarlier)
+            {
+                <span role="status">@PanelText.JournalEnd</span>
             }
             @if (_browsingEarlier)
             {
@@ -215,9 +294,12 @@ else
     private UsageFilter _filter;
     private string? _from;
     private string? _until;
+    private ElementReference _endInput;
+    private string? _method;
     private string? _tool;
     private int? _status;
     private bool _withoutTool;
+    private bool _collapsed;
     private bool _invalidPeriod;
     private int _load;
     private bool _hasEarlier;
@@ -266,15 +348,55 @@ else
             Tool,
             int.TryParse(Status, NumberStyles.None, CultureInfo.InvariantCulture, out var status) ? status : null,
             bool.TryParse(WithoutTool, out var withoutTool) && withoutTool);
+        Restore();
+        _lines = null;
+        return LoadAsync();
+    }
+
+    private bool Conflict => !_withoutTool && !string.IsNullOrEmpty(_tool) &&
+        !string.IsNullOrEmpty(_method) && _method != UsageRecord.ToolsCall;
+
+    private bool Edited => _invalidPeriod || _from != FormatInput(_filter.From) || _until != FormatInput(_filter.Until) ||
+        (_method ?? "") != (_filter.Method ?? "") || (_tool ?? "") != (_filter.Tool ?? "") || _status != _filter.Status ||
+        _withoutTool != (_filter.WithoutTool && _filter.Tool is null);
+
+    private void Restore()
+    {
+        _method = _filter.Method;
         _from = FormatInput(_filter.From);
         _until = FormatInput(_filter.Until);
         _tool = _filter.Tool;
         _status = _filter.Status;
         _withoutTool = _filter.WithoutTool && _filter.Tool is null;
         _invalidPeriod = false;
-        _lines = null;
-        return LoadAsync();
     }
+
+    private void DiscardOnEscape(KeyboardEventArgs key)
+    {
+        if (key.Key == "Escape")
+            Restore();
+    }
+
+    private void ChangeDate(ChangeEventArgs args, bool start)
+    {
+        var value = args.Value?.ToString();
+        if (start)
+            _from = string.IsNullOrEmpty(value) ? null : value;
+        else
+            _until = string.IsNullOrEmpty(value) ? null : value;
+        _invalidPeriod = ReadInput(_from, _filter.From) >= ReadInput(_until, _filter.Until);
+    }
+
+    private void SetRange(int? hours)
+    {
+        var now = Clock.GetUtcNow().AddSeconds(1);
+        _from = hours is { } n ? FormatInput(now.AddHours(-n)) : null;
+        _until = hours is null ? null : FormatInput(now);
+        _invalidPeriod = false;
+    }
+
+    private IEnumerable<string> MethodSuggestions => (_lines ?? [])
+        .Select(line => line.Method).Distinct().Order(StringComparer.Ordinal);
 
     private IEnumerable<string> ToolSuggestions => (_lines ?? [])
         .Select(line => line.Tool).OfType<string>().Distinct().Order(StringComparer.Ordinal);
@@ -291,18 +413,24 @@ else
             CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var value) ? value : null;
     }
 
-    private void ApplyFilters()
+    private async Task ApplyFilters()
     {
         var from = ReadInput(_from, _filter.From);
         var until = ReadInput(_until, _filter.Until);
         _invalidPeriod = from >= until;
         if (_invalidPeriod)
+        {
+            await _endInput.FocusAsync();
+            return;
+        }
+        if (Conflict)
             return;
 
         Navigation.NavigateTo(JournalAddress.Of(_filter with
         {
             From = from,
             Until = until,
+            Method = string.IsNullOrEmpty(_method) ? null : _method,
             Tool = _withoutTool || string.IsNullOrEmpty(_tool) ? null : _tool,
             WithoutTool = _withoutTool,
             Status = _status
@@ -312,11 +440,11 @@ else
     private string ClientAddress(Guid id) =>
         QueryHelpers.AddQueryString($"clients?client={id}", "journal", new Uri(Navigation.Uri).Query);
 
-    private string Interval => $"{TimeLabel(_filter.From)} – {TimeLabel(_filter.Until)}";
+    private string Interval => $"{TimeLabel(_filter.From)} – {TimeLabel(_filter.Until)} UTC";
 
-    private string TimeLabel(DateTimeOffset? time)
+    private static string TimeLabel(DateTimeOffset? time)
     {
-        return time is { } value ? Words.Minute(value, TimeZoneInfo.Utc) : "…";
+        return time is { } value ? value.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) : "…";
     }
 
     private static DateTimeOffset? ParseTime(string? value)

@@ -17,7 +17,7 @@ public class TrafficTests
 
     private static async Task<UsageEvent> SingleEventAsync(GatewayHost gateway)
     {
-        await gateway.FlushUsageAsync();
+        await JournalPages.JournalHasAsync(gateway, 1);
         return Assert.Single(await gateway.ChangeAsync(services =>
             services.GetRequiredService<UsageStore>().RecentAsync(null, 10)));
     }
@@ -44,7 +44,9 @@ public class TrafficTests
     public async Task Upstream_that_does_not_answer_is_recorded_with_the_gateway_status()
     {
         await using var gateway = await GatewayHost.StartAsync();
-        await gateway.AddInboundAsync("gone", "http://127.0.0.1:9/mcp");
+        await using var upstream = await FakeUpstream.StartAsync((app, _) =>
+            app.MapPost("/abort", (HttpContext context) => context.Abort()));
+        await gateway.AddInboundAsync("gone", upstream.BaseUrl + "/abort");
         var issued = await gateway.AddClientAsync("Иванов", ["gone"]);
 
         using var response = await gateway.Http.SendAsync(GatewayHost.Post("/mcp/gone", issued.Token, ToolCall));
@@ -68,11 +70,16 @@ public class TrafficTests
         using var second = await gateway.Http.SendAsync(GatewayHost.Post("/mcp/echo", issued.Token, ToolCall));
         using var third = await gateway.Http.SendAsync(GatewayHost.Post("/mcp/echo", issued.Token, ToolCall));
 
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+        Assert.Single(upstream.Requests);
         Assert.Equal(UsageOutcome.ToolSucceeded, (await SingleEventAsync(gateway)).Outcome);
-        var refusal = await gateway.ChangeAsync(services =>
-            services.GetRequiredService<CtxUiDbContext>().UsageRefusals.AsNoTracking().SingleAsync());
-        Assert.Equal((issued.Client.Id, UsageOutcome.RateLimited, 2),
-            (refusal.ClientId, refusal.Outcome, refusal.Count));
+        await Eventually.TrueAsync(() => gateway.ChangeAsync(async services =>
+        {
+            var refusals = await services.GetRequiredService<CtxUiDbContext>().UsageRefusals.AsNoTracking().ToListAsync();
+            return refusals.Sum(item => item.Count) == 2 &&
+                   refusals.All(item => item.ClientId == issued.Client.Id && item.Outcome == UsageOutcome.RateLimited);
+        }), "обе записи об ограничении частоты запросов");
     }
 }

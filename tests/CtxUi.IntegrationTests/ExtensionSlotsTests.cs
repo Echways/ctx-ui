@@ -192,9 +192,17 @@ public class ExtensionSlotsTests
         await Expect(ClientPages.Dialog(page)).ToHaveCountAsync(0);
 
         await RowMenu.ChooseAsync(ClientPages.Row(page, "Петров"), "Open sheet");
-        await ClientPages.Dialog(page).GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Закрыть" })
-            .FocusAsync();
-        await page.Keyboard.PressAsync("Escape");
+        var close = ClientPages.Dialog(page).GetByRole(AriaRole.Button,
+            new LocatorGetByRoleOptions { Name = "Закрыть" });
+        await Expect(close).ToBeVisibleAsync();
+        await Eventually.TrueAsync(() => close.EvaluateAsync<bool>("""
+            button => {
+                for (let node = button; node; node = node.parentElement)
+                    if (node.mudKeyInterceptor) return true;
+                return false;
+            }
+            """), "подписка диалога на клавиши");
+        await close.PressAsync("Escape");
         await Expect(ClientPages.Dialog(page)).ToHaveCountAsync(0);
     }
 
@@ -239,7 +247,11 @@ public class ExtensionSlotsTests
 
         await MenuOfAsync(session.Page, ClientPages.Row(session.Page, "/mcp/second"));
 
-        await Expect(session.Page.Locator(".mud-menu-list hr, .mud-list hr").First).ToBeAttachedAsync();
+        var action = session.Page.GetByRole(AriaRole.Menuitem,
+            new PageGetByRoleOptions { Name = "Show inbound", Exact = true });
+        var menu = session.Page.Locator(".mud-list:visible").Filter(new LocatorFilterOptions { Has = action });
+        await Expect(menu.Locator("[role=menuitem]:visible, hr:visible")).ToHaveTextAsync(["Show inbound", "", "Удалить"]);
+        await Expect(menu.Locator("hr:visible")).ToHaveCountAsync(1);
     }
 
     [Theory]

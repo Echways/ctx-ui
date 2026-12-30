@@ -43,8 +43,16 @@ public sealed class GatewayHost : IAsyncDisposable
     public static async Task<GatewayHost> StartAsync(Action<WebApplicationBuilder>? configure = null, int port = 0)
     {
         var host = new GatewayHost(Directory.CreateTempSubdirectory("ctx-ui-test-").FullName, configure, port);
-        await host.BootAsync();
-        return host;
+        try
+        {
+            await host.BootAsync();
+            return host;
+        }
+        catch
+        {
+            await host.DisposeAsync();
+            throw;
+        }
     }
 
     public async Task RestartAsync()
@@ -133,8 +141,9 @@ public sealed class GatewayHost : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        Http.Dispose();
-        await App.DisposeAsync();
+        Http?.Dispose();
+        if (App is not null)
+            await App.DisposeAsync();
         SqliteConnection.ClearAllPools();
         try
         {
@@ -156,9 +165,9 @@ public sealed class GatewayHost : IAsyncDisposable
             builder.Configuration["CtxUi:Language"] = "ru";
             _configure?.Invoke(builder);
         });
+        App = app;
         await ServerApp.InitializeAsync(app);
         await app.StartAsync();
-        App = app;
         Http = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
         PanelPath = await ChangeAsync(services => services.GetRequiredService<PanelSettings>().PathAsync());
     }

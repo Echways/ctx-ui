@@ -34,10 +34,7 @@ public sealed class PanelSession : IAsyncDisposable
         string? language = "ru")
     {
         var issued = await gateway.AddAdminAsync(admin);
-        var context = await NewContextAsync(gateway, language);
-        var page = await context.NewPageAsync();
-        await page.GotoAsync("");
-        return new PanelSession(context, page, issued.Password);
+        return await OpenPageAsync(gateway, language, issued.Password);
     }
 
     public static async Task<PanelSession> SignInAsync(GatewayHost gateway, string admin = "root")
@@ -50,10 +47,9 @@ public sealed class PanelSession : IAsyncDisposable
                 throw new InvalidOperationException($"sign-in answered {signedIn.StatusCode} instead of a redirect");
         }
 
-        var context = await NewContextAsync(gateway, "ru");
         var session = panel.Cookies.GetCookies(new Uri(gateway.PanelUrl))
             .Where(cookie => cookie.Name.StartsWith(OwnCookies.Session, StringComparison.Ordinal));
-        await context.AddCookiesAsync(session.Select(cookie => new Cookie
+        return await OpenPageAsync(gateway, "ru", issued.Password, session.Select(cookie => new Cookie
         {
             Name = cookie.Name,
             Value = cookie.Value,
@@ -62,10 +58,6 @@ public sealed class PanelSession : IAsyncDisposable
             HttpOnly = cookie.HttpOnly,
             Secure = cookie.Secure
         }));
-        var page = await context.NewPageAsync();
-        await page.GotoAsync("");
-        await Assertions.Expect(page.GetByRole(AriaRole.Navigation)).ToBeVisibleAsync();
-        return new PanelSession(context, page, issued.Password);
     }
 
     public async Task FillLoginAsync(string name, string password)
@@ -80,7 +72,8 @@ public sealed class PanelSession : IAsyncDisposable
         return _context.DisposeAsync();
     }
 
-    private static async Task<IBrowserContext> NewContextAsync(GatewayHost gateway, string? language)
+    private static async Task<PanelSession> OpenPageAsync(GatewayHost gateway, string? language, string password,
+        IEnumerable<Cookie>? session = null)
     {
         var browser = await Browser.Value;
         var context = await browser.NewContextAsync(new BrowserNewContextOptions
@@ -89,18 +82,32 @@ public sealed class PanelSession : IAsyncDisposable
             Locale = "ru-RU",
             Permissions = ["clipboard-read", "clipboard-write"]
         });
-        context.SetDefaultTimeout(PatienceMs);
-        if (language is not null)
-            await context.AddCookiesAsync([
-                new Cookie
-                {
-                    Name = CookieRequestCultureProvider.DefaultCookieName,
-                    Value = CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(language)),
-                    Url = gateway.PanelUrl
-                }
-            ]);
+        try
+        {
+            context.SetDefaultTimeout(PatienceMs);
+            if (language is not null)
+                await context.AddCookiesAsync([
+                    new Cookie
+                    {
+                        Name = CookieRequestCultureProvider.DefaultCookieName,
+                        Value = CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(language)),
+                        Url = gateway.PanelUrl
+                    }
+                ]);
 
-        return context;
+            if (session != null)
+                await context.AddCookiesAsync(session);
+            var page = await context.NewPageAsync();
+            await page.GotoAsync("");
+            if (session != null)
+                await Assertions.Expect(page.GetByRole(AriaRole.Navigation)).ToBeVisibleAsync();
+            return new PanelSession(context, page, password);
+        }
+        catch
+        {
+            await context.DisposeAsync();
+            throw;
+        }
     }
 
     private static async Task<IBrowser> LaunchAsync()

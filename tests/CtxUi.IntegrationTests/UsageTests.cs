@@ -37,6 +37,8 @@ public class UsageTests
         await gateway.FlushUsageAsync();
         var afterThird = await ReadClientAsync(gateway);
 
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
         Assert.Equal(HttpStatusCode.OK, third.StatusCode);
         Assert.Equal(Start, afterFirst.FirstUsedAt);
         Assert.Equal(Start, afterFirst.LastUsedAt);

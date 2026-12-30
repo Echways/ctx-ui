@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using CtxUi.Builder.Contracts;
 using CtxUi.Builder.Data;
 
 namespace CtxUi.Builder.Servers;
@@ -163,7 +164,8 @@ public static partial class ProjectFiles
     {
         await using var gzip = new GZipStream(buffer, CompressionMode.Decompress);
         await using var limited =
-            new LimitedStream(gzip, MaxProjectBytes + (long)MaxArchiveEntries * TarEntryOverheadBytes);
+            new LimitedStream(gzip, MaxProjectBytes + (long)MaxArchiveEntries * TarEntryOverheadBytes,
+                () => new BuilderException(BuilderText.ArchiveTooLarge));
         using var reader = new TarReader(limited);
         while (await reader.GetNextEntryAsync(false, ct) is { } entry)
             switch (entry.EntryType)
@@ -390,63 +392,6 @@ public static partial class ProjectFiles
                 || name.Split('/').Any(segment => segment is "" or "." or ".."))
                 throw Unsafe(rawName);
             return name;
-        }
-    }
-
-    private sealed class LimitedStream(Stream inner, long limit) : Stream
-    {
-        private long _read;
-
-        public override bool CanRead => true;
-
-        public override bool CanSeek => false;
-
-        public override bool CanWrite => false;
-
-        public override long Length => throw new NotSupportedException();
-
-        public override long Position
-        {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-
-        public override int Read(byte[] buffer, int offset, int count)
-        {
-            return Count(inner.Read(buffer, offset, count));
-        }
-
-        public override async ValueTask<int> ReadAsync(Memory<byte> buffer,
-            CancellationToken cancellationToken = default)
-        {
-            return Count(await inner.ReadAsync(buffer, cancellationToken));
-        }
-
-        public override void Flush()
-        {
-        }
-
-        public override long Seek(long offset, SeekOrigin origin)
-        {
-            throw new NotSupportedException();
-        }
-
-        public override void SetLength(long value)
-        {
-            throw new NotSupportedException();
-        }
-
-        public override void Write(byte[] buffer, int offset, int count)
-        {
-            throw new NotSupportedException();
-        }
-
-        private int Count(int read)
-        {
-            _read += read;
-            if (_read > limit)
-                throw new BuilderException(BuilderText.ArchiveTooLarge);
-            return read;
         }
     }
 }

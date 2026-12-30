@@ -27,6 +27,45 @@ public sealed class ProjectArchiveTests
         return compressed.ToArray();
     }
 
+    [Theory]
+    [InlineData("fastmcp.json")]
+    [InlineData("././fastmcp.json")]
+    [InlineData(".//fastmcp.json")]
+    public void Equivalent_config_paths_are_refused(string path)
+    {
+        var archive = Project.Archive(Project.DefaultConfig, (path, "{}"));
+
+        Assert.Throws<ProjectArchiveException>(() => ProjectArchive.EnvironmentHash(archive));
+    }
+
+    [Fact]
+    public void Empty_files_still_count_towards_the_entry_limit()
+    {
+        var files = Enumerable.Range(0, ProjectArchive.MaxEntries).Select(i => ($"file-{i}", "")).ToArray();
+        var archive = Project.Archive(Project.DefaultConfig, files);
+
+        var failure = Assert.Throws<ProjectArchiveException>(() => ProjectArchive.EnvironmentHash(archive));
+
+        Assert.Contains("entries", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Trailing_compressed_bytes_count_towards_the_tar_limit()
+    {
+        using var buffer = new MemoryStream();
+        buffer.Write(Project.Archive());
+        using (var gzip = new GZipStream(buffer, CompressionLevel.Fastest, true))
+        {
+            var padding = new byte[1024 * 1024];
+            for (var index = 0; index < 41; index++)
+                gzip.Write(padding);
+        }
+
+        var failure = Assert.Throws<ProjectArchiveException>(() => ProjectArchive.EnvironmentHash(buffer.ToArray()));
+
+        Assert.Contains("tar size limit", failure.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Order_of_dependencies_and_keys_does_not_change_the_hash()
     {

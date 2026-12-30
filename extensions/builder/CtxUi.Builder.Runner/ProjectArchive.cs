@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using CtxUi.Builder.Contracts;
 
 namespace CtxUi.Builder.Runner;
 
@@ -13,6 +14,8 @@ public static class ProjectArchive
 {
     public const long MaxUnpackedBytes = 32L * 1024 * 1024;
 
+    public const int MaxEntries = 4096;
+    private const long MaxTarBytes = MaxUnpackedBytes + MaxEntries * 2048L;
     private const string ConfigFile = "fastmcp.json";
     private const string EnvironmentKey = "environment";
     private const string DependenciesKey = "dependencies";
@@ -32,18 +35,29 @@ public static class ProjectArchive
         try
         {
             using var gzip = new GZipStream(new MemoryStream(archive), CompressionMode.Decompress);
-            using var tar = new TarReader(gzip);
+            using var limited = new LimitedStream(gzip, MaxTarBytes,
+                () => new ProjectArchiveException("The project archive exceeds the tar size limit."));
+            using var tar = new TarReader(limited, leaveOpen: true);
+            var paths = new HashSet<string>(StringComparer.Ordinal);
             while (tar.GetNextEntry() is { } entry)
             {
                 RequireSafe(entry);
-                total += entry.Length;
-                if (total > MaxUnpackedBytes)
+                var path = Normalize(entry.Name);
+                if (!paths.Add(path))
+                    throw new ProjectArchiveException($"Duplicate project path '{path}'.");
+                if (paths.Count > MaxEntries)
+                    throw new ProjectArchiveException($"The project exceeds the limit of {MaxEntries} entries.");
+
+                if (entry.Length > MaxUnpackedBytes - total)
                     throw new ProjectArchiveException(
                         $"The project archive unpacks beyond the limit of {MaxUnpackedBytes / (1024 * 1024)} MB.");
 
-                if (Normalize(entry.Name) == ConfigFile)
+                total += entry.Length;
+                if (path == ConfigFile)
                     config = ReadConfigEntry(entry);
             }
+
+            limited.CopyTo(Stream.Null);
         }
         catch (Exception failure) when (failure is InvalidDataException or FormatException or EndOfStreamException
                                             or ArgumentException)
@@ -77,7 +91,7 @@ public static class ProjectArchive
 
     private static string Normalize(string name)
     {
-        return name.StartsWith("./", StringComparison.Ordinal) ? name[2..] : name;
+        return string.Join('/', name.Split('/', StringSplitOptions.RemoveEmptyEntries).Where(part => part != "."));
     }
 
     private static JsonObject ParseEnvironment(byte[] config)

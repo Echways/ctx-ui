@@ -112,6 +112,10 @@ it in "Check" before it becomes active.
 
 ## What a server holds
 
+Runner accepts a release archive with at most 4,096 entries, 32 MiB of file
+contents and 40 MiB of decompressed tar data including metadata. Paths must
+be unique after normalization.
+
 A server is an ordinary FastMCP project:
 
 ```

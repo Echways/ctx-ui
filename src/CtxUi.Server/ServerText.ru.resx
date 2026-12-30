@@ -103,6 +103,12 @@
   <data name="BackupDirectoryArgument" xml:space="preserve">
     <value>новый или пустой каталог для копии</value>
   </data>
+  <data name="BackupLink" xml:space="preserve">
+    <value>нельзя копировать символическую ссылку или точку повторного анализа: {0}</value>
+  </data>
+  <data name="BackupNested" xml:space="preserve">
+    <value>каталог копии {0} должен находиться за пределами {1}</value>
+  </data>
   <data name="BackupTargetNotEmpty" xml:space="preserve">
     <value>каталог {0} не пуст, нужен новый или пустой</value>
   </data>

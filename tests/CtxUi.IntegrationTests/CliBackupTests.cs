@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.Sqlite;
+using CtxUi.Connect;
 using CtxUi.Core;
 using CtxUi.Server;
 
@@ -87,11 +89,63 @@ public sealed partial class CliBackupTests : IDisposable
     }
 
     [Fact]
-    public async Task A_backup_holds_a_consistent_copy_of_extension_data()
+    public async Task Backup_preserves_both_oauth_keys()
+    {
+        static (string?, string?) ReadKeys(string root)
+        {
+            var keys = new DirectoryInfo(Path.Combine(root, "keys"));
+            var provider = DataProtectionProvider.Create(keys, options => options.SetApplicationName("CtxUi"));
+            var pair = TokenKeys.LoadOrCreate(keys.FullName, provider);
+            return (pair.Signing.KeyId, pair.Encryption.KeyId);
+        }
+
+        await CliRunner.RunAsync(_dataDir, "inbound", "list");
+        var expected = ReadKeys(_dataDir);
+        var backup = await CliRunner.RunAsync(_dataDir, "backup", _backupRoot);
+
+        Assert.Equal((0, ""), (backup.Code, backup.Error));
+        Assert.Equal(expected, ReadKeys(_backupRoot));
+    }
+
+    [Theory]
+    [InlineData("extensions")]
+    [InlineData("extension-data")]
+    [InlineData("keys")]
+    public async Task Backup_rejects_nested_targets_before_writing(string folder)
+    {
+        var target = Path.Combine(_dataDir, folder, "sample", "copy");
+        var backup = await CliRunner.RunAsync(_dataDir, "backup", target);
+
+        Assert.Equal(1, backup.Code);
+        Assert.False(Directory.Exists(target));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Backup_refuses_links_in_extension_data(bool directory)
+    {
+        Directory.CreateDirectory(ExtensionData());
+        if (directory)
+            Directory.CreateSymbolicLink(ExtensionData("loop"), ExtensionData());
+        else
+            File.CreateSymbolicLink(ExtensionData("link"), Path.Combine(_dataDir, CoreServices.DatabaseFile));
+
+        var backup = await CliRunner.RunAsync(_dataDir, "backup", _backupRoot);
+
+        Assert.Equal(1, backup.Code);
+        Assert.Contains(directory ? "loop" : "link", backup.Error);
+    }
+
+    [Theory]
+    [InlineData("data.db")]
+    [InlineData("data.sqlite3")]
+    [InlineData("data.DB")]
+    public async Task A_backup_holds_a_consistent_copy_of_extension_data(string name)
     {
         await CliRunner.RunAsync(_dataDir, "inbound", "list");
         Directory.CreateDirectory(ExtensionData());
-        await using var writer = await OpenWalAsync(ExtensionData("data.db"));
+        await using var writer = await OpenWalAsync(ExtensionData(name));
         for (var row = 0; row < 500; row++)
             await ExecuteAsync(writer, $"INSERT INTO notes (text) VALUES ('{row}')");
         using var stop = new CancellationTokenSource();
@@ -111,7 +165,7 @@ public sealed partial class CliBackupTests : IDisposable
         Assert.DoesNotContain(Directory.GetFiles(copied),
             file => file.EndsWith("-wal", StringComparison.Ordinal) || file.EndsWith("-shm", StringComparison.Ordinal));
         await using var copy = new SqliteConnection(new SqliteConnectionStringBuilder
-        { DataSource = Path.Combine(copied, "data.db"), Pooling = false }.ToString());
+        { DataSource = Path.Combine(copied, name), Pooling = false }.ToString());
         await copy.OpenAsync();
         Assert.Equal("ok", await ExecuteAsync(copy, "PRAGMA integrity_check"));
         Assert.True((long)(await ExecuteAsync(copy, "SELECT count(*) FROM notes"))! >= 500);
@@ -147,7 +201,7 @@ public sealed partial class CliBackupTests : IDisposable
     }
 
     [Fact]
-    public async Task A_backup_leaves_out_the_journal_of_a_database_in_rollback_mode()
+    public async Task A_backup_keeps_a_standalone_file_with_a_journal_suffix()
     {
         await CliRunner.RunAsync(_dataDir, "inbound", "list");
         Directory.CreateDirectory(ExtensionData());
@@ -157,7 +211,8 @@ public sealed partial class CliBackupTests : IDisposable
         var backup = await CliRunner.RunAsync(_dataDir, "backup", target);
 
         Assert.Equal((0, ""), (backup.Code, backup.Error));
-        Assert.False(File.Exists(Path.Combine(target, "extension-data", "sample", "data.db-journal")));
+        Assert.Equal("unfinished transaction",
+            await File.ReadAllTextAsync(Path.Combine(target, "extension-data", "sample", "data.db-journal")));
     }
 
     [Fact]

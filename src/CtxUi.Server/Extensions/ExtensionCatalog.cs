@@ -100,6 +100,8 @@ public sealed class ExtensionCatalog
                     type is { IsClass: true, IsAbstract: false } && typeof(IPanelExtension).IsAssignableFrom(type))
                 .ToList();
             Check(entries.Count == 1, string.Format(ServerText.ExtensionEntryCount, entries.Count));
+            Check(!entries[0].ContainsGenericParameters && entries[0].GetConstructor(Type.EmptyTypes) != null,
+                ServerText.ExtensionConstructor);
             var violation = ExtensionRules.RouteViolation(manifest.Id, assembly);
             Check(violation is null, violation ?? "");
             return new ExtensionStatus(folder, manifest, ExtensionState.Ok, Entry: entries[0]);

@@ -7,13 +7,13 @@ internal static class Shell
     public static async Task<string> RunAsync(string file, IEnumerable<string> arguments,
         IReadOnlyDictionary<string, string>? environment = null, TimeSpan? limit = null)
     {
-        var (code, output) = await TryRunAsync(file, arguments, environment, limit);
+        var (code, output, error) = await TryRunAsync(file, arguments, environment, limit);
         return code == 0
             ? output
-            : throw new InvalidOperationException($"{file} {string.Join(' ', arguments)} exited with {code}: {output}");
+            : throw new InvalidOperationException($"{file} {string.Join(' ', arguments)} exited with {code}: {output}{error}");
     }
 
-    public static async Task<(int Code, string Output)> TryRunAsync(string file, IEnumerable<string> arguments,
+    public static async Task<(int Code, string Output, string Error)> TryRunAsync(string file, IEnumerable<string> arguments,
         IReadOnlyDictionary<string, string>? environment = null, TimeSpan? limit = null)
     {
         var info = new ProcessStartInfo(file)
@@ -37,6 +37,6 @@ internal static class Shell
             throw new TimeoutException($"{file} {string.Join(' ', arguments)} did not finish in time");
         }
 
-        return (process.ExitCode, await output + await error);
+        return (process.ExitCode, await output, await error);
     }
 }

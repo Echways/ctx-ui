@@ -46,21 +46,54 @@ internal sealed partial class BuilderSession : IAsyncDisposable
     public static async Task<BuilderSession> OpenAsync(TestPanel panel, RunnerStack? stack = null,
         bool ownsPanel = false)
     {
-        var playwright = await Playwright.CreateAsync();
-        var browser = await playwright.Chromium.LaunchAsync();
-        var page = await browser.NewPageAsync();
-        await panel.SignInAsync(page);
-        return new BuilderSession(panel, ownsPanel, stack, playwright, browser, page);
+        IPlaywright? playwright = null;
+        IBrowser? browser = null;
+        try
+        {
+            playwright = await Playwright.CreateAsync();
+            browser = await playwright.Chromium.LaunchAsync();
+            var page = await browser.NewPageAsync();
+            await panel.SignInAsync(page);
+            return new BuilderSession(panel, ownsPanel, stack, playwright, browser, page);
+        }
+        catch
+        {
+            try
+            {
+                if (browser != null)
+                    await browser.DisposeAsync();
+            }
+            finally
+            {
+                playwright?.Dispose();
+                if (ownsPanel)
+                    await panel.DisposeAsync();
+            }
+
+            throw;
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
-        await _browser.DisposeAsync();
-        _playwright.Dispose();
-        if (_stack is not null)
-            await _stack.RemoveServersAsync();
-        if (_ownsPanel)
-            await Panel.DisposeAsync();
+        try
+        {
+            await _browser.DisposeAsync();
+        }
+        finally
+        {
+            _playwright.Dispose();
+            try
+            {
+                if (_stack is not null)
+                    await _stack.RemoveServersAsync();
+            }
+            finally
+            {
+                if (_ownsPanel)
+                    await Panel.DisposeAsync();
+            }
+        }
     }
 
     public ILocator Dialog => Page.GetByRole(AriaRole.Dialog);
@@ -72,11 +105,14 @@ internal sealed partial class BuilderSession : IAsyncDisposable
         await Page.GetByRole(AriaRole.Navigation)
             .GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = "Servers", Exact = true }).ClickAsync();
         await Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "New server" }).ClickAsync();
-        await Dialog.GetByLabel("Name", new LocatorGetByLabelOptions { Exact = true }).FillAsync(name);
+        var nameField = Dialog.GetByLabel("Name", new LocatorGetByLabelOptions { Exact = true });
+        await nameField.FillAsync(name);
+        await nameField.BlurAsync();
         var slugField = Dialog.GetByLabel("Slug", new LocatorGetByLabelOptions { Exact = true });
         await slugField.FillAsync(slug);
-        // Move focus off the slug field so it commits its value before submission.
-        await slugField.PressAsync("Tab");
+        await slugField.BlurAsync();
+        await Expect(nameField).ToHaveValueAsync(name);
+        await Expect(slugField).ToHaveValueAsync(slug);
         await Dialog.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Create" }).ClickAsync();
         await Expect(Dialog).ToHaveCountAsync(0);
         await Page.GetByRole(AriaRole.Row).Filter(new LocatorFilterOptions { HasText = slug })
@@ -174,7 +210,9 @@ internal sealed partial class BuilderSession : IAsyncDisposable
     {
         await Expect(Dialog).ToBeVisibleAsync();
         await Dialog.GetByLabel("Inbound slug", new LocatorGetByLabelOptions { Exact = true }).FillAsync(slug);
-        await Dialog.GetByLabel("Name", new LocatorGetByLabelOptions { Exact = true }).FillAsync(name);
+        var nameField = Dialog.GetByLabel("Name", new LocatorGetByLabelOptions { Exact = true });
+        await nameField.FillAsync(name);
+        await nameField.BlurAsync();
         await Dialog.GetByRole(AriaRole.Checkbox, new LocatorGetByRoleOptions { Name = client }).CheckAsync();
         await Dialog.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Connect", Exact = true })
             .ClickAsync();
@@ -213,6 +251,7 @@ internal sealed partial class BuilderSession : IAsyncDisposable
         var result = await mcp.CallToolAsync(tool,
             JsonSerializer.SerializeToElement(arguments).EnumerateObject().ToDictionary(property => property.Name,
                 property => (object?)property.Value.Clone()));
+        Assert.False(result.IsError == true, $"Tool {tool} returned an MCP error.");
         return string.Concat(result.Content.OfType<TextContentBlock>().Select(block => block.Text));
     }
 

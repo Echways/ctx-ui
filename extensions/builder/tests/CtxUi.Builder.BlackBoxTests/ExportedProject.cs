@@ -48,13 +48,14 @@ internal sealed class ExportedProject : IAsyncDisposable
                 await using var mcp = await McpClient.CreateAsync(new HttpClientTransport(new HttpClientTransportOptions
                 { Endpoint = new Uri($"http://127.0.0.1:{_port}/mcp") }));
                 var result = await mcp.CallToolAsync(tool, arguments);
+                Assert.False(result.IsError == true, $"Tool {tool} returned an MCP error.");
                 return string.Concat(result.Content.OfType<TextContentBlock>().Select(block => block.Text));
             }
             catch (Exception failure) when (waited.Elapsed < StartPatience && failure is HttpRequestException
                                                 or IOException or InvalidOperationException
                                                 or ModelContextProtocol.McpException)
             {
-                var (_, running) =
+                var (_, running, _) =
                     await Shell.TryRunAsync("docker", ["inspect", "-f", "{{.State.Running}}", _container]);
                 if (running.Trim() != "true")
                     throw new InvalidOperationException($"The exported project stopped: {await LogAsync()}", failure);
@@ -64,7 +65,8 @@ internal sealed class ExportedProject : IAsyncDisposable
 
     public async Task<string> LogAsync()
     {
-        return (await Shell.TryRunAsync("docker", ["logs", "--tail", "40", _container])).Output;
+        var (_, output, error) = await Shell.TryRunAsync("docker", ["logs", "--tail", "40", _container]);
+        return output + error;
     }
 
     public async ValueTask DisposeAsync()

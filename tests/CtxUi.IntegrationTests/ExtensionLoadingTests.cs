@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Playwright;
+using CtxUi.Extensions;
 using CtxUi.Server.Extensions;
 using static Microsoft.Playwright.Assertions;
 
@@ -156,7 +157,7 @@ public class ExtensionLoadingTests
         var logs = new CapturingLogs();
         await using var gateway = await SampleExtensionHost.StartAsync(
             prepare: folder =>
-                SampleExtensionHost.RewriteManifest(Path.Combine(folder, "sample"), "\"api\": \"3.1\"",
+                SampleExtensionHost.RewriteManifest(Path.Combine(folder, "sample"), $"\"api\": \"{ExtensionApi.Version.ToString(2)}\"",
                     "\"api\": \"4.0\""),
             configure: builder => builder.Logging.AddProvider(logs));
 

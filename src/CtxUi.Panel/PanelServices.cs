@@ -109,7 +109,7 @@ public static partial class PanelServices
 
     public static WebApplication MapCtxUiPanel(this WebApplication app)
     {
-        app.MapEnfilade();
+        app.MapEnfilade().RequireAuthorization();
         app.MapVersionUpdate();
         return app;
     }

@@ -147,7 +147,9 @@ public sealed class BuilderFlowTests(RunnerFixture runner) : IClassFixture<Runne
             var unknown = await session.Page.APIRequest.GetAsync(panel.Url + "nothing-here");
             var page = await session.Page.APIRequest.GetAsync(panel.Url + "builder");
             Assert.Equal(unknown.Status, page.Status);
-            Assert.DoesNotContain("builder", await page.TextAsync(), StringComparison.OrdinalIgnoreCase);
+            var html = await page.TextAsync();
+            Assert.DoesNotContain("builder", html.Replace(page.Url, "", StringComparison.Ordinal),
+                StringComparison.OrdinalIgnoreCase);
             var unknownEndpoint = await session.Page.APIRequest.GetAsync(panel.Url + "extensions/nothing-here/servers");
             var endpoint = await session.Page.APIRequest.GetAsync(panel.Url + "extensions/builder/servers");
             Assert.Equal(unknownEndpoint.Status, endpoint.Status);

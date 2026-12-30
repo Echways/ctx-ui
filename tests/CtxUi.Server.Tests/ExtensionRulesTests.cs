@@ -30,7 +30,8 @@ public class ExtensionRulesTests
     {
         Assert.True(ExtensionRules.IsCompatible("3.0"));
         Assert.True(ExtensionRules.IsCompatible("3.1"));
-        Assert.False(ExtensionRules.IsCompatible("3.2"));
+        Assert.True(ExtensionRules.IsCompatible("3.2"));
+        Assert.False(ExtensionRules.IsCompatible("3.3"));
         Assert.False(ExtensionRules.IsCompatible("4.0"));
         Assert.False(ExtensionRules.IsCompatible("2.0"));
         Assert.False(ExtensionRules.IsCompatible("1.0"));

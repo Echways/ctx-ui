@@ -12,7 +12,7 @@ public class PanelRedirectTests
         using var panel = new PanelClient(gateway);
 
         using var home = await panel.GetAsync("");
-        using var hub = await panel.GetAsync("_blazor/negotiate");
+        using var hub = await panel.PostAsync("_blazor/negotiate", [], withToken: false);
 
         Assert.Equal(HttpStatusCode.Redirect, home.StatusCode);
         Assert.Equal($"{panel.Root}/login", home.Headers.Location!.AbsolutePath);

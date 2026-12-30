@@ -10,6 +10,7 @@
         <PageButtons Section="@PanelSections.Metrics" OnDone="LoadAsync"/>
         @if (_report is { } shown)
         {
+            <a class="link period-log" href="@JournalAddress.ForPeriod(shown.Filter, shown.From, shown.Until)">@PanelText.PeriodLog</a>
             <nav class="periods" aria-label="@PanelText.Period">
                 @foreach (var days in shown.Periods)
                 {
@@ -122,7 +123,7 @@ else
             <section class="block">
                 <h2>@PanelText.Inbounds</h2>
                 <StatsTable Items="report.Inbounds" Stats="row => row.Stats" Head="@PanelText.Address"
-                            OnPick="@((InboundStats row) => Narrow(report, report.Filter with { InboundId = row.Id }))">
+                            Destination="@((InboundStats row) => Narrow(report, report.Filter with { InboundId = row.Id }))">
                     <Label>
                         <code>/mcp/@(context.Slug ?? PanelText.Removed)</code>
                         @if (context.Name is { } name && name != context.Slug)
@@ -139,7 +140,7 @@ else
             <section class="block">
                 <h2>@PanelText.ToolsTitle</h2>
                 <StatsTable Items="report.Tools" Stats="row => row.Stats" Head="@PanelText.Tool"
-                            OnPick="@((ToolStats row) => Narrow(report, report.Filter with { InboundId = row.InboundId, Tool = row.Tool }))">
+                            Destination="@((ToolStats row) => Narrow(report, report.Filter with { InboundId = row.InboundId, Tool = row.Tool }))">
                     <Label>
                         <code>@context.Tool</code>
                         @if (report.Filter.InboundId is null)
@@ -156,7 +157,7 @@ else
             <section class="block">
                 <h2>@PanelText.MethodsTitle</h2>
                 <StatsTable Items="report.Methods" Stats="row => row.Stats" Head="@PanelText.Method"
-                            OnPick="@((MethodStats row) => Narrow(report, report.Filter with { Method = row.Method }))">
+                            Destination="@((MethodStats row) => Narrow(report, report.Filter with { Method = row.Method }))">
                     <Label><code>@context.Method</code></Label>
                 </StatsTable>
             </section>
@@ -168,7 +169,7 @@ else
                 <h2>@PanelText.Clients</h2>
                 <StatsTable Items="report.Clients" Stats="row => row.Stats" Head="@PanelText.Client"
                             ExtraHead="@PanelText.RefusalsColumn"
-                            OnPick="@((ClientStats row) => Narrow(report, report.Filter with { ClientId = row.Id }))">
+                            Destination="@((ClientStats row) => Narrow(report, report.Filter with { ClientId = row.Id }))">
                     <Label>@(context.Name ?? PanelText.Removed)</Label>
                     <Extra>@Words.OrDash(context.Refusals)</Extra>
                 </StatsTable>
@@ -269,18 +270,15 @@ else
         return Guid.TryParse(value, out var id) ? id : null;
     }
 
-    private void Narrow(MetricsReport report, MetricsFilter filter)
+    private static string Narrow(MetricsReport report, MetricsFilter filter)
     {
-        Navigation.NavigateTo(MetricsAddress.Of(filter, report.Period.Days));
+        return MetricsAddress.Of(filter, report.Period.Days);
     }
 
     private void OpenSlot(MetricsReport report, Slot slot)
     {
         var end = slot.Start + report.Period.SlotLength;
-        var filter = report.Filter;
-        Navigation.NavigateTo(JournalAddress.Of(new UsageFilter(
-            filter.ClientId, filter.InboundId, From: slot.Start, Until: end < report.Until ? end : report.Until,
-            Method: filter.Method, Tool: filter.Tool)));
+        Navigation.NavigateTo(JournalAddress.ForPeriod(report.Filter, slot.Start, end < report.Until ? end : report.Until));
     }
 
     private static string ErrorLink(MetricsReport report, ErrorGroup error)

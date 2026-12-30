@@ -1,11 +1,18 @@
 using System.Globalization;
 using Microsoft.AspNetCore.WebUtilities;
+using CtxUi.Core.Metrics;
 using CtxUi.Core.Usage;
 
 namespace CtxUi.Panel;
 
 public static class JournalAddress
 {
+    public static string ForPeriod(MetricsFilter filter, DateTimeOffset from, DateTimeOffset until)
+    {
+        return Of(new UsageFilter(filter.ClientId, filter.InboundId, From: from, Until: until,
+            Method: filter.Method, Tool: filter.Tool));
+    }
+
     public static string Of(UsageFilter filter)
     {
         var query = new Dictionary<string, string?>

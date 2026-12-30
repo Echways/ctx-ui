@@ -1,7 +1,16 @@
 @typeparam TRow
+@inject NavigationManager Navigation
 
-<MudTable T="TRow" Items="Shown" Elevation="0" Class="tbl" RowClassFunc="@((_, _) => OnPick.HasDelegate ? "click" : "")"
-          OnRowClick="@((TableRowClickEventArgs<TRow> row) => OnPick.InvokeAsync(row.Item))">
+@if (Items.Count > Limit)
+{
+    <button type="button" class="link more-rows" aria-controls="@_id" aria-expanded="@(_all ? "true" : "false")"
+            @onclick="() => _all = !_all">
+        @string.Format(_all ? PanelText.ShowFirst : PanelText.ShowAll, Words.Number(_all ? Limit : Items.Count))
+    </button>
+}
+
+<MudTable T="TRow" id="@_id" Items="Shown" Elevation="0" Class="tbl" RowClassFunc="@((_, _) => Destination is not null ? "click" : "")"
+          OnRowClick="@((TableRowClickEventArgs<TRow> row) => Pick(row.Item))">
     <HeaderContent>
         <MudTh>@Head</MudTh>
         @if (ExtraHead is not null)
@@ -16,7 +25,16 @@
     </HeaderContent>
     <RowTemplate>
         @{ var stats = Stats(context); }
-        <MudTd>@Label(context)</MudTd>
+        <MudTd DataLabel="@Head">
+            @if (Destination is not null)
+            {
+                <a class="link stats-link" href="@Destination(context)" @onclick:stopPropagation>@Label(context)</a>
+            }
+            else
+            {
+                @Label(context)
+            }
+        </MudTd>
         @if (ExtraHead is not null)
         {
             <MudTd DataLabel="@ExtraHead" Class="num">@Extra?.Invoke(context)</MudTd>
@@ -39,13 +57,9 @@
                title="@TrafficDetail(stats)">@Words.Size(stats.RequestBytes + stats.ResponseBytes)</MudTd>
     </RowTemplate>
 </MudTable>
-@if (Items.Count > Limit && !_all)
-{
-    <button type="button" class="link more-rows"
-            @onclick="() => _all = true">@string.Format(PanelText.ShowAll, Words.Number(Items.Count))</button>
-}
 
 @code {
+    private readonly string _id = $"stats-{Guid.NewGuid():N}";
     private bool _all;
 
     [Parameter][EditorRequired] public IReadOnlyList<TRow> Items { get; set; } = [];
@@ -60,11 +74,23 @@
 
     [Parameter] public RenderFragment<TRow>? Extra { get; set; }
 
-    [Parameter] public EventCallback<TRow> OnPick { get; set; }
+    [Parameter] public Func<TRow, string>? Destination { get; set; }
 
     [Parameter] public int Limit { get; set; } = 10;
 
     private IEnumerable<TRow> Shown => _all ? Items : Items.Take(Limit);
+
+    protected override void OnParametersSet()
+    {
+        if (Items.Count <= Limit)
+            _all = false;
+    }
+
+    private void Pick(TRow? item)
+    {
+        if (Destination is not null && item is not null)
+            Navigation.NavigateTo(Destination(item));
+    }
 
     private static string ErrorDetail(CallStats stats)
     {

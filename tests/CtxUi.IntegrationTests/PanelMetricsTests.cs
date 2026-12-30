@@ -75,7 +75,7 @@ public class PanelMetricsTests
         var page = session.Page;
         await page.GotoAsync("metrics");
 
-        await Row(Section(page, "Методы"), "tools/list").ClickAsync();
+        await Row(Section(page, "Методы"), "tools/list").GetByRole(AriaRole.Link).PressAsync("Enter");
 
         await Expect(Filter(page)).ToContainTextAsync("tools/list");
         await Expect(Figure(page, "1 вызов")).ToBeVisibleAsync();
@@ -83,6 +83,34 @@ public class PanelMetricsTests
         await page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Сутки" }).ClickAsync();
         await Expect(page).ToHaveURLAsync(new Regex(@"days=1&method=tools%2[Ff]list"));
         await Expect(Figure(page, "1 вызов")).ToBeVisibleAsync();
+        await page.Locator(".period-log").PressAsync("Enter");
+        await Expect(page).ToHaveURLAsync(new Regex(@"journal\?from=.+&until=.+&method=tools%2[Ff]list"));
+    }
+
+    [Fact]
+    public async Task Active_interval_controls_keep_both_arrows_on_one_line_on_a_phone()
+    {
+        var (gateway, upstream) = await StartWithCallsAsync();
+        await using var _ = upstream;
+        await using var __ = gateway;
+        await using var session = await PanelSession.SignInAsync(gateway);
+        var page = session.Page;
+        await page.SetViewportSizeAsync(360, 800);
+        await page.GotoAsync("metrics?method=tools%2Flist");
+        var controls = page.Locator(".hz-controls button");
+        await Expect(controls).ToHaveCountAsync(3);
+        var first = (await controls.First.BoundingBoxAsync())!;
+        var last = (await controls.Last.BoundingBoxAsync())!;
+        Assert.InRange(last.Y, first.Y - 1, first.Y + 1);
+        Assert.True(last.X + last.Width <= 360);
+        await controls.First.PressAsync("Enter");
+        await Expect(controls.Nth(1)).ToBeEnabledAsync();
+        await controls.First.PressAsync("Escape");
+        await Expect(controls.Nth(1)).ToBeDisabledAsync();
+        await controls.Last.PressAsync("Space");
+        await Expect(controls.Nth(1)).ToBeEnabledAsync();
+        await controls.Nth(1).PressAsync("Enter");
+        await Expect(page).ToHaveURLAsync(new Regex(@"journal\?.*from=.*until=.*method=tools%2[Ff]list"));
     }
 
     [Fact]

@@ -434,3 +434,9 @@ you would a panel action.
 Extensions use the GPL-3.0 packages `CtxUi.Extensions*`, so an extension is licensed
 under GPL-3.0. Whoever receives the program also receives its source code. You may
 charge for development and you do not have to publish the code.
+
+### Cabinet access extensions
+
+A trusted cabinet binding extension can provide a sign-in page at `/cabinet/access`. See the keyed delegates in `CabinetAccessFlow` under `CtxUi.Cabinet.Access.v1`. The host verifies the configured cabinet OIDC identity or an enabled Connect provider and passes a short-lived first factor to the extension. The extension verifies any additional factors and can independently verify email under `urn:ctx-ui:email`. The host requires a live binding and checks its version on every authenticated request. POST requires a cabinet antiforgery token.
+
+For deployments without a separate cabinet OIDC client, set `CtxUi__Cabinet__Enabled=true` and `CtxUi__Cabinet__ExtensionLogin=true`, omit the three cabinet OIDC fields and install a compatible extension. Connect providers retain their existing callback URLs. A template copies inbound assignments, limits, absolute expiry and access policy. Credentials, usage, metadata and devices stay separate.

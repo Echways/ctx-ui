@@ -24,6 +24,9 @@ internal static class CabinetSession
         var issuer = config["Issuer"];
         var clientId = config["ClientId"];
         var secret = config["ClientSecret"];
+        if (config.GetValue<bool>("ExtensionLogin") && issuer is null && clientId is null && secret is null)
+            return new CabinetProvider("", "", "");
+
         if (!Uri.TryCreate(issuer, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps
             || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0
             || string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(secret))
@@ -34,6 +37,12 @@ internal static class CabinetSession
 
     internal static void Register(IServiceCollection services, CabinetProvider provider)
     {
+        var access = CabinetAccessFlow.Installed(services);
+        if (access)
+            CabinetAccessFlow.Register(services, provider);
+        else if (provider.Issuer.Length == 0)
+            throw new InvalidOperationException("ExtensionLogin requires a cabinet access extension.");
+
         services.AddAntiforgery();
         services.AddAuthorizationBuilder().AddPolicy(Policy,
             policy => policy.AddAuthenticationSchemes(Scheme).RequireAuthenticatedUser());
@@ -48,12 +57,11 @@ internal static class CabinetSession
                 options.Cookie.HttpOnly = true;
                 options.ExpireTimeSpan = TimeSpan.FromHours(8);
                 options.SlidingExpiration = false;
-                options.Events.OnValidatePrincipal = ctx =>
+                options.Events.OnValidatePrincipal = async ctx =>
                 {
-                    if (!string.Equals(ctx.Principal?.FindFirstValue("iss"), provider.Issuer, StringComparison.Ordinal))
+                    if (access ? !await CabinetAccessFlow.IsCurrentAsync(ctx.HttpContext, ctx.Principal, provider)
+                        : !string.Equals(ctx.Principal?.FindFirstValue("iss"), provider.Issuer, StringComparison.Ordinal))
                         ctx.RejectPrincipal();
-
-                    return Task.CompletedTask;
                 };
                 options.Events.OnRedirectToLogin = ctx =>
                 {
@@ -75,14 +83,18 @@ internal static class CabinetSession
                     ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
                     return Task.CompletedTask;
                 };
-            })
-            .AddOpenIdConnect(ProviderScheme, options =>
+            });
+
+        if (provider.Issuer.Length == 0)
+            return;
+
+        services.AddAuthentication().AddOpenIdConnect(ProviderScheme, options =>
             {
                 options.Authority = provider.Issuer;
                 options.TokenValidationParameters.ValidIssuer = provider.Issuer;
                 options.ClientId = provider.ClientId;
                 options.ClientSecret = provider.ClientSecret;
-                options.SignInScheme = Scheme;
+                options.SignInScheme = access ? CabinetAccessFlow.Pending : Scheme;
                 options.CallbackPath = CallbackPath;
                 options.RemoteSignOutPath = PathString.Empty;
                 options.SignedOutCallbackPath = PathString.Empty;
@@ -110,6 +122,13 @@ internal static class CabinetSession
             || string.IsNullOrWhiteSpace(subject))
         {
             ctx.Fail("Invalid cabinet identity.");
+            return;
+        }
+
+        if (ctx.Options.SignInScheme == CabinetAccessFlow.Pending)
+        {
+            ctx.Principal = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim("iss", issuer), new Claim("sub", subject)], CabinetAccessFlow.Pending));
             return;
         }
 

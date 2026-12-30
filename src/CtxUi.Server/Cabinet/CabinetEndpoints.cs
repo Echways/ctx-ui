@@ -31,6 +31,7 @@ internal static class CabinetEndpoints
                     return;
                 }
 
+                CabinetAccessFlow.RefreshProvider(http);
                 http.Items[CabinetRequest] = true;
                 http.Response.Headers.CacheControl = "no-store";
             }
@@ -57,6 +58,7 @@ internal static class CabinetEndpoints
     internal static void Map(WebApplication app, ExtensionCatalog extensions)
     {
         var root = app.MapGroup(Prefix).WithMetadata(new CabinetEndpoint());
+        CabinetAccessFlow.Map(app, root);
         root.MapGet("/login", Login);
         root.MapMethods("/callback", [HttpMethods.Get, HttpMethods.Post], () => Results.NotFound());
         var session = root.MapGroup("").RequireAuthorization(CabinetSession.Policy);
@@ -113,6 +115,9 @@ internal static class CabinetEndpoints
 
     private static IResult Login(HttpContext http, string? returnUrl)
     {
+        if (http.RequestServices.GetService<CabinetProvider>() is not null)
+            return Results.LocalRedirect(http.Request.PathBase + CabinetAccessFlow.Path);
+
         var path = returnUrl?.Split('?', 2)[0];
         var target = path is not null && path.StartsWith(Prefix + "/", StringComparison.OrdinalIgnoreCase)
             && !path.Contains('%') && !path.Contains('\\') && !path.Contains("//", StringComparison.Ordinal)

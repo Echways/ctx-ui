@@ -56,7 +56,13 @@
         }
 
         var home = new Uri(Navigation.BaseUri).AbsolutePath;
-        Navigation.NavigateTo(ReturnUrl is not null && ReturnUrl.StartsWith(home, StringComparison.Ordinal) ? ReturnUrl : home);
+        if (ReturnUrl is { } path && path.StartsWith(home, StringComparison.Ordinal) &&
+            !path.StartsWith("//", StringComparison.Ordinal) && !path.Contains('\\') && !path.Any(char.IsControl) &&
+            Uri.TryCreate(new Uri(Navigation.BaseUri), path, out var target) &&
+            target.AbsolutePath.StartsWith(home, StringComparison.Ordinal))
+            Navigation.NavigateTo(target.AbsoluteUri);
+        else
+            Navigation.NavigateTo(home);
     }
 
     private sealed class Credentials

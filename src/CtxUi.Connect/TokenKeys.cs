@@ -40,26 +40,34 @@ public static class TokenKeys
             rsa.ImportRSAPrivateKey(protector.Unprotect(File.ReadAllBytes(path)), out _);
             return rsa;
         }
-        catch (CryptographicException)
+        catch
         {
             rsa.Dispose();
-            return null;
+            throw;
         }
     }
 
     private static RSA Create(string path, IDataProtector protector)
     {
         var rsa = RSA.Create(KeySize);
-        File.Delete(path);
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         var file = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
         if (!OperatingSystem.IsWindows())
             file.UnixCreateMode = OwnerOnly;
 
-        using (var stream = new FileStream(path, file))
+        try
         {
-            stream.Write(protector.Protect(rsa.ExportRSAPrivateKey()));
+            var bytes = protector.Protect(rsa.ExportRSAPrivateKey());
+            using (var stream = new FileStream(temporary, file))
+                stream.Write(bytes);
+            File.Move(temporary, path);
+            return rsa;
         }
-
-        return rsa;
+        catch
+        {
+            rsa.Dispose();
+            File.Delete(temporary);
+            throw;
+        }
     }
 }

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.DataProtection;
 
@@ -36,18 +37,23 @@ public sealed class TokenKeysTests : IDisposable
     }
 
     [Fact]
-    public void Unreadable_keys_are_replaced_with_new_ones()
+    public void Unreadable_keys_are_preserved_for_recovery()
     {
         var old = TokenKeys.LoadOrCreate(_keys.FullName, _protection);
         var stranger = DataProtectionProvider.Create(new DirectoryInfo(Path.Combine(_keys.FullName, "other")));
 
-        var replaced = TokenKeys.LoadOrCreate(_keys.FullName, stranger);
+        var signing = Path.Combine(_keys.FullName, TokenKeys.SigningFile);
+        var encryption = Path.Combine(_keys.FullName, TokenKeys.EncryptionFile);
+        var originalSigning = File.ReadAllBytes(signing);
+        var originalEncryption = File.ReadAllBytes(encryption);
 
-        Assert.NotEqual(old.Signing.Rsa!.ExportParameters(false).Modulus,
-            replaced.Signing.Rsa!.ExportParameters(false).Modulus);
-        Assert.Equal(
-            replaced.Signing.Rsa.ExportParameters(false).Modulus,
-            TokenKeys.LoadOrCreate(_keys.FullName, stranger).Signing.Rsa!.ExportParameters(false).Modulus);
+        Assert.ThrowsAny<CryptographicException>(() => TokenKeys.LoadOrCreate(_keys.FullName, stranger));
+
+        Assert.Equal(originalSigning, File.ReadAllBytes(signing));
+        Assert.Equal(originalEncryption, File.ReadAllBytes(encryption));
+        var recovered = TokenKeys.LoadOrCreate(_keys.FullName, _protection);
+        Assert.Equal(old.Signing.KeyId, recovered.Signing.KeyId);
+        Assert.Equal(old.Encryption.KeyId, recovered.Encryption.KeyId);
     }
 
     public void Dispose()

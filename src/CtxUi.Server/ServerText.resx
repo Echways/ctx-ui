@@ -103,6 +103,12 @@
   <data name="BackupDirectoryArgument" xml:space="preserve">
     <value>new or empty directory for the copy</value>
   </data>
+  <data name="BackupLink" xml:space="preserve">
+    <value>cannot back up a symbolic link or reparse point: {0}</value>
+  </data>
+  <data name="BackupNested" xml:space="preserve">
+    <value>backup directory {0} must be outside {1}</value>
+  </data>
   <data name="BackupTargetNotEmpty" xml:space="preserve">
     <value>directory {0} is not empty, a new or empty one is needed</value>
   </data>

@@ -41,6 +41,7 @@ internal sealed class FakeDockerEngine : IDockerEngine
     public string BuildLog { get; set; } = "installing packages\n";
     public string ServerLog { get; set; } = "server started\n";
     public string LockFile { get; set; } = "fastmcp==4.1.4\n";
+    public TaskCompletionSource WaitingForBuild { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public TaskCompletionSource? BuildGate { get; set; }
     public Func<string, Exception?>? BeforeCreate { get; set; }
     public Func<string, Exception?>? AfterCreate { get; set; }
@@ -249,7 +250,10 @@ internal sealed class FakeDockerEngine : IDockerEngine
     public async Task<long> WaitContainerAsync(Guid server, string name, CancellationToken ct)
     {
         if (BuildGate is { } gate)
+        {
+            WaitingForBuild.TrySetResult();
             await gate.Task.WaitAsync(ct);
+        }
 
         lock (_sync)
         {

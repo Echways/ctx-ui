@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace CtxUi.Builder.BlackBoxTests;
 
 internal static class BuilderEnvironment
@@ -33,19 +31,12 @@ internal static class BuilderEnvironment
     {
         try
         {
-            var info = new ProcessStartInfo("docker")
-            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-            info.ArgumentList.Add("version");
-            info.ArgumentList.Add("--format");
-            info.ArgumentList.Add("{{.Server.Version}}");
-            using var process = Process.Start(info)!;
-            var version = process.StandardOutput.ReadToEnd().Trim();
-            process.StandardError.ReadToEnd();
-            process.WaitForExit();
-            return process.ExitCode == 0 && int.TryParse(version.Split('.')[0], out var major) &&
+            var result = Shell.TryRunAsync("docker", ["version", "--format", "{{.Server.Version}}"],
+                limit: TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+            return result.Code == 0 && int.TryParse(result.Output.Trim().Split('.')[0], out var major) &&
                    major >= MinimumDockerMajorVersion;
         }
-        catch (System.ComponentModel.Win32Exception)
+        catch (Exception failure) when (failure is System.ComponentModel.Win32Exception or TimeoutException)
         {
             return false;
         }

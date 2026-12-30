@@ -27,6 +27,17 @@ public sealed class ContainerTemplateTests
         return created.Env.Select(entry => entry.Split('=', 2)).ToDictionary(parts => parts[0], parts => parts[1]);
     }
 
+    [Fact]
+    public void Unknown_network_access_cannot_create_a_network_or_container()
+    {
+        var access = (NetworkAccess)99;
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => ContainerTemplate.Network(Id, access, "10.0.0.0/28"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ContainerTemplate.Build(Id, 1, Hash, Spec(access), Options));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            ContainerTemplate.Server(Id, 1, Hash, Spec(access), NoEnvironment, Options));
+    }
+
     [Theory]
     [InlineData(NetworkAccess.InternetOnly)]
     [InlineData(NetworkAccess.FullNetwork)]

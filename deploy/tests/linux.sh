@@ -206,11 +206,13 @@ check "down without root is refused" equals "1 active" "$code $(in_box systemctl
 output="$(in_box ctx-ui down 2>&1)" || true
 check "down says how to start again" contains "sudo ctx-ui up" "$output"
 check "down stops the service" equals inactive "$(in_box systemctl is-active ctx-ui || true)"
+check "down stops update activation" equals inactive "$(in_box systemctl is-active ctx-ui-update.socket || true)"
 check "down keeps it off at boot" equals disabled "$(in_box systemctl is-enabled ctx-ui || true)"
 check "panel is unreachable after down" equals 000 "$(panel_status "${path}login" || true)"
 output="$(in_box ctx-ui up 2>&1)" || true
 check "up reports running" contains "ctx-ui is running." "$output"
 check "up starts the service" equals active "$(in_box systemctl is-active ctx-ui)"
+check "up restores update activation" equals active "$(in_box systemctl is-active ctx-ui-update.socket)"
 check "up brings back start at boot" equals enabled "$(in_box systemctl is-enabled ctx-ui)"
 check "client works after up" status_becomes 502 -H "Authorization: Bearer $token"
 
@@ -308,6 +310,13 @@ check "uninstall removes everything" equals "" \
     "$(in_box sh -c 'ls -d /opt/ctx-ui /usr/local/bin/ctx-ui /etc/systemd/system/ctx-ui.service /etc/ctx-ui /var/lib/ctx-ui 2>/dev/null' || true)"
 check "uninstall removes the user" equals "" "$(in_box sh -c 'getent passwd ctx-ui' || true)"
 check "uninstall removes the group" equals "" "$(in_box sh -c 'getent group ctx-ui' || true)"
+
+echo "== pre-existing account"
+in_box useradd --system --user-group --no-create-home ctx-ui
+uid_before="$(in_box id -u ctx-ui)"
+in_box bash /dist/install.sh --archive "/dist/$second"
+in_box bash /dist/install.sh --uninstall --purge
+check "purge preserves a pre-existing user" equals "$uid_before" "$(in_box id -u ctx-ui)"
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures check(s) failed"

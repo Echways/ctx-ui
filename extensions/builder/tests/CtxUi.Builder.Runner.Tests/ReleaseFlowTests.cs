@@ -527,6 +527,32 @@ public sealed class ReleaseFlowTests
     }
 
     [Fact]
+    public async Task Malformed_containers_do_not_block_recovery_of_a_healthy_active_route()
+    {
+        var docker = new FakeDockerEngine();
+        var probe = new FakeServerProbe();
+        await using var upstream = await FakeUpstream.StartAsync("healthy");
+        probe.Route(Server(1), upstream.Address);
+        await using (var first = await RunnerHarness.StartAsync(docker, probe))
+        {
+            await first.PutSpecAsync();
+            await first.PublishAsync(1);
+        }
+
+        docker.AddForeignContainer("unknown", Id);
+        docker.Find("unknown")!.Labels[BuilderLabels.Root] = "invalid";
+        docker.AddForeignContainer("broken", Id);
+        docker.Find("broken")!.Labels[BuilderLabels.Role] = BuilderLabels.BuildRole;
+        docker.AddForeignContainer("incomplete", Id);
+
+        await using var restarted = await RunnerHarness.StartAsync(docker, probe);
+
+        Assert.Equal("healthy", await restarted.CallActiveAsync());
+        Assert.NotNull(docker.Find("unknown"));
+        Assert.NotNull(docker.Find("broken"));
+    }
+
+    [Fact]
     public async Task Reconciler_restores_routes_from_container_labels()
     {
         var docker = new FakeDockerEngine();
@@ -671,7 +697,7 @@ public sealed class ReleaseFlowTests
         {
             await first.PutSpecAsync();
             using var posted = await first.PostArchiveAsync(1);
-            await Eventually.TrueAsync(() => docker.Find($"{Prefix}-b1")?.Running == true);
+            await docker.WaitingForBuild.Task.WaitAsync(TimeSpan.FromSeconds(10));
         }
 
         Assert.NotNull(docker.Find($"{Prefix}-b1"));

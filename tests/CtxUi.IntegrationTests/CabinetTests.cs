@@ -61,6 +61,9 @@ public class CabinetTests
         binding.Accounts[new(provider.Issuer, "new")] = id.Value;
         using var browser = new HttpClient(Handler(certificate)) { BaseAddress = new Uri(gateway.BaseUrl) };
         await ExpectStatus(browser.PostAsync("/cabinet/access", null), HttpStatusCode.BadRequest);
+        await ExpectStatus(browser.PostAsJsonAsync("/cabinet/access", new { action = "restart" }), HttpStatusCode.BadRequest);
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string> { ["action"] = "restart" });
+        await ExpectStatus(browser.PostAsync("/cabinet/access", form), HttpStatusCode.BadRequest);
         using var challenge = await browser.GetAsync("/cabinet/access/provider/cabinet");
         using var authorize = await browser.GetAsync(challenge.Headers.Location);
         using var callback = await browser.GetAsync(authorize.Headers.Location);

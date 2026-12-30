@@ -142,14 +142,17 @@ internal static class CabinetAccessFlow
     {
         http.Response.Headers["Referrer-Policy"] = "no-referrer";
         http.Response.Headers.XFrameOptions = "DENY";
-        if (HttpMethods.IsPost(http.Request.Method) && !await antiforgery.IsRequestValidAsync(http))
-            return Results.BadRequest();
-
-        if (HttpMethods.IsPost(http.Request.Method) && http.Request.HasFormContentType &&
-            (await http.Request.ReadFormAsync(http.RequestAborted))["action"] == "restart")
+        if (HttpMethods.IsPost(http.Request.Method))
         {
-            await http.SignOutAsync(Pending);
-            return Results.LocalRedirect(http.Request.PathBase + Path);
+            if (!http.Request.HasFormContentType || !await antiforgery.IsRequestValidAsync(http))
+                return Results.BadRequest();
+
+            var form = await http.Request.ReadFormAsync(http.RequestAborted);
+            if (form["action"] == "restart")
+            {
+                await http.SignOutAsync(Pending);
+                return Results.LocalRedirect(http.Request.PathBase + Path);
+            }
         }
 
         var pending = (await http.AuthenticateAsync(Pending)).Principal;

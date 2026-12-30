@@ -378,6 +378,13 @@ The command runs as the service user, so keep the archive where that user can re
 `install` checks the archive by the same rules as the server: an archive the server
 would skip is refused with the reason, and the installed version stays intact.
 Installing a new version replaces the old one and keeps its data.
+Packages may contain up to 10,000 entries. After decompression, each file
+must fit within 128 MiB and the whole package within 512 MiB.
+
+Before replacing or removing a directory, the installer checks that its
+manifest identifies the requested extension. If the manifest is damaged,
+stop the service, move the directory outside the extension root, and install
+a trusted archive. Keep the old directory until you verify the new version.
 
 `list` shows one of `ok`, `disabled`, `incompatible`, `invalid`, and the reason when
 the server will not load the extension.

@@ -85,6 +85,41 @@ public sealed class ExtensionInstallerTests : IDisposable
         Assert.Equal(["sample"], Directory.GetDirectories(Extensions).Select(Path.GetFileName));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("other")]
+    public void Install_and_remove_preserve_unrelated_folders(string? other)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Extensions, "sample")).FullName;
+        var marker = Path.Combine(folder, "keep.txt");
+        File.WriteAllText(marker, "keep");
+        if (other != null)
+            File.WriteAllText(Path.Combine(folder, ExtensionManifest.FileName), Manifest(other));
+
+        Assert.Throws<DomainException>(() => Installer.Install(GoodArchive()));
+        Assert.Throws<DomainException>(() => Installer.Remove("sample", true));
+
+        Assert.Equal("keep", File.ReadAllText(marker));
+    }
+
+    [Theory]
+    [InlineData(".")]
+    [InlineData("keys")]
+    [InlineData("extension-data")]
+    public void System_data_cannot_be_used_as_an_installation_root(string relative)
+    {
+        var root = Path.Combine(Data, relative);
+        var installer = new ExtensionInstaller(root, Data);
+        var folder = Directory.CreateDirectory(Path.Combine(root, "sample")).FullName;
+        var manifest = Path.Combine(folder, ExtensionManifest.FileName);
+        File.WriteAllText(manifest, Manifest());
+
+        Assert.Throws<DomainException>(() => installer.Install(GoodArchive()));
+        Assert.Throws<DomainException>(() => installer.Remove("sample", true));
+
+        Assert.Equal(Manifest(), File.ReadAllText(manifest));
+    }
+
     [Fact]
     public void Install_unpacks_into_a_folder_named_by_the_id()
     {
@@ -138,6 +173,21 @@ public sealed class ExtensionInstallerTests : IDisposable
             Assert.Throws<DomainException>(() => Installer.Install(archive));
             AssertOnlyTheFirstVersionIsThere();
         }
+    }
+
+    [Fact]
+    public void Too_many_entries_leave_the_installed_version_intact()
+    {
+        Installer.Install(GoodArchive());
+        var archive = Archive();
+        using (var zip = ZipFile.Open(archive, ZipArchiveMode.Update))
+            for (var index = 0; index <= 10000; index++)
+                zip.CreateEntry($"file-{index}");
+
+        var failure = Assert.Throws<DomainException>(() => Installer.Install(archive));
+
+        Assert.Contains("128", failure.Message);
+        AssertOnlyTheFirstVersionIsThere();
     }
 
     [Fact]

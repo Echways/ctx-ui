@@ -703,6 +703,18 @@
   <data name="ExtensionAssemblyMissing" xml:space="preserve">
     <value>no {0}.dll</value>
   </data>
+  <data name="ExtensionArchiveLimit" xml:space="preserve">
+    <value>invalid entry size or archive exceeds 10,000 entries, 128 MiB per file or 512 MiB total</value>
+  </data>
+  <data name="ExtensionArchivePath" xml:space="preserve">
+    <value>entry outside the extension directory</value>
+  </data>
+  <data name="ExtensionUnsafeFolder" xml:space="preserve">
+    <value>cannot modify “{0}”: check the extension path and its manifest</value>
+  </data>
+  <data name="ExtensionConstructor" xml:space="preserve">
+    <value>the extension entry must be a closed type with a public parameterless constructor</value>
+  </data>
   <data name="ExtensionUnknown" xml:space="preserve">
     <value>extension “{0}” is not installed</value>
   </data>

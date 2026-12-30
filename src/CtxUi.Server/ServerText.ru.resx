@@ -703,6 +703,18 @@
   <data name="ExtensionAssemblyMissing" xml:space="preserve">
     <value>нет {0}.dll</value>
   </data>
+  <data name="ExtensionArchiveLimit" xml:space="preserve">
+    <value>неверный размер записи или превышен лимит архива (10 000 записей, 128 МиБ на файл, 512 МиБ всего)</value>
+  </data>
+  <data name="ExtensionArchivePath" xml:space="preserve">
+    <value>запись за пределами каталога расширения</value>
+  </data>
+  <data name="ExtensionUnsafeFolder" xml:space="preserve">
+    <value>нельзя изменить «{0}», проверьте путь и манифест расширения</value>
+  </data>
+  <data name="ExtensionConstructor" xml:space="preserve">
+    <value>класс расширения должен быть закрытым типом с открытым конструктором без параметров</value>
+  </data>
   <data name="ExtensionUnknown" xml:space="preserve">
     <value>расширение «{0}» не установлено</value>
   </data>

@@ -115,3 +115,9 @@ Losing `keys/`: tokens still work but cannot be shown, only reissued;
 inbounds with secret headers are disabled until the headers are re-entered;
 panel sessions are invalidated. Without `keys/oauth-*.key` every device
 signs in again.
+
+If an existing OAuth key cannot be decrypted, startup fails and the files
+remain intact. Stop the service and restore the matching Data Protection XML
+files and OAuth keys from the same backup. To deliberately rotate the pair,
+move both OAuth key files to a private location while the service is stopped,
+then restart it. All devices will need to sign in again.

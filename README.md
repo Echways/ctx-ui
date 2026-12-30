@@ -24,6 +24,7 @@ An MCP server is usually one URL and one shared secret. ctx-ui puts a layer betw
 - **A panel that shows what happens.** Overview, metrics with response-time percentiles, a call log, devices, API keys. It lives under a random secret path.
 - **Everything is scriptable.** A CLI and a REST API with Swagger UI cover the whole panel. Changes reach the running gateway within a second.
 - **Extensible.** Panel extensions add sections, blocks and actions from a zip archive, without rebuilding ctx-ui.
+- **Client portal.** With [ctx-prism](https://github.com/Echways/ctx-prism), clients can sign in to check their access, quota usage and limits without access to the admin panel.
 - **Servers without leaving the panel.** The optional builder creates FastMCP servers from forms or code, runs each in an isolated Docker container and connects it as an inbound.
 - **Simple to run.** One binary with systemd or Docker with Caddy, on Linux x86_64 and aarch64. English and Russian throughout.
 

@@ -15,6 +15,12 @@ public sealed class ApiKeyPermissions : Migration
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        throw new NotSupportedException("Restore the pre-migration backup to avoid granting restricted keys full access.");
+        // Older versions treat every key as unrestricted. Require explicit revocation first.
+        migrationBuilder.Sql("""
+            CREATE TEMP TABLE DowngradeGuard (RestrictedKeys INTEGER CONSTRAINT RevokeRestrictedKeysFirst CHECK (RestrictedKeys = 0));
+            INSERT INTO DowngradeGuard SELECT COUNT(*) FROM ApiKeys WHERE Permissions <> 'full';
+            DROP TABLE DowngradeGuard;
+            ALTER TABLE ApiKeys DROP COLUMN Permissions;
+            """);
     }
 }

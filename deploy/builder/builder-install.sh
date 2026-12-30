@@ -319,7 +319,11 @@ panel_url() {
 }
 
 panel_answers() {
-    curl -s -o /dev/null --max-time 2 "$(panel_url)/"
+    local url status
+    url="$(panel_url)"
+    systemctl is-active --quiet ctx-ui &&
+        status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "${url%/}/healthz") &&
+        [ "$status" = 200 ]
 }
 
 builder_compose() {

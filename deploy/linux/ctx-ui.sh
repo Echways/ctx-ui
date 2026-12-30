@@ -52,6 +52,9 @@ down() {
     require_root
     [ $# -eq 0 ] || fail "usage: ctx-ui down"
     lock_installation
+    if [ -f "$update_unit.socket" ]; then
+        systemctl disable --now --quiet ctx-ui-update.socket
+    fi
     systemctl disable --now --quiet ctx-ui
     echo "ctx-ui is stopped and will not start at boot. Start it again with: sudo ctx-ui up"
 }
@@ -61,6 +64,9 @@ up() {
     [ $# -eq 0 ] || fail "usage: ctx-ui up"
     lock_installation
     systemctl enable --now --quiet ctx-ui
+    if [ -f "$update_unit.socket" ]; then
+        systemctl enable --now --quiet ctx-ui-update.socket
+    fi
     echo "ctx-ui is running."
 }
 
@@ -91,7 +97,15 @@ uninstall() {
     fi
 
     lock_installation
-    systemctl disable --now --quiet ctx-ui-update.socket ctx-ui > /dev/null 2>&1 || true
+    if [ -f /opt/ctx-ui-builder/builder-compose.yaml ]; then
+        fail "remove Builder first with builder-install.sh --remove"
+    fi
+    if [ -f "$update_unit.socket" ]; then
+        systemctl disable --now --quiet ctx-ui-update.socket
+    fi
+    if [ -f "$unit" ]; then
+        systemctl disable --now --quiet ctx-ui
+    fi
     rm -f "$unit" "$update_unit.socket" "$update_unit@.service" "$wrapper"
     rm -rf "$home"
     systemctl daemon-reload
@@ -101,10 +115,11 @@ uninstall() {
         return 0
     fi
 
-    rm -rf "$config_dir" "$data_dir"
-    if id -u "$user" > /dev/null 2>&1; then
+    if [ -f "$config_dir/installed-uid" ] && id -u "$user" > /dev/null 2>&1 &&
+        [ "$(cat "$config_dir/installed-uid")" = "$(id -u "$user")" ]; then
         userdel "$user"
     fi
+    rm -rf "$config_dir" "$data_dir"
     echo "ctx-ui removed together with settings and data."
 }
 

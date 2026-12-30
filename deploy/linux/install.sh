@@ -131,12 +131,11 @@ probe_url() {
 }
 
 wait_ready() {
-    local url="$1" endpoint="$2" flags=(-s)
-    if [ "$endpoint" = /healthz ]; then
-        flags+=(-f)
-    fi
+    local url="${1%/}" status
     for _ in $(seq 1 30); do
-        if curl "${flags[@]}" -o /dev/null --max-time 2 "$url$endpoint"; then
+        if systemctl is-active --quiet ctx-ui &&
+            status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "$url/healthz") &&
+            [ "$status" = 200 ]; then
             return 0
         fi
         sleep 1
@@ -147,17 +146,25 @@ wait_ready() {
 remove() {
     local purge="$1"
 
-    systemctl disable --now ctx-ui-update.socket > /dev/null 2>&1 || true
-    systemctl disable --now ctx-ui > /dev/null 2>&1 || true
+    if [ -f /opt/ctx-ui-builder/builder-compose.yaml ]; then
+        fail "remove Builder first with builder-install.sh --remove"
+    fi
+    if [ -f "$update_unit.socket" ]; then
+        systemctl disable --now --quiet ctx-ui-update.socket
+    fi
+    if [ -f "$unit" ]; then
+        systemctl disable --now --quiet ctx-ui
+    fi
     rm -f "$unit" "$update_unit.socket" "$update_unit@.service" "$wrapper"
     rm -rf "$home"
     systemctl daemon-reload
 
     if [ "$purge" -eq 1 ]; then
-        rm -rf "$config_dir" "$data_dir"
-        if id -u "$user" > /dev/null 2>&1; then
+        if [ -f "$config_dir/installed-uid" ] && id -u "$user" > /dev/null 2>&1 &&
+            [ "$(cat "$config_dir/installed-uid")" = "$(id -u "$user")" ]; then
             userdel "$user"
         fi
+        rm -rf "$config_dir" "$data_dir"
         echo "ctx-ui removed together with settings and data."
     else
         echo "ctx-ui removed. Settings in $config_dir and data in $data_dir were kept."
@@ -181,15 +188,13 @@ install_units() {
 }
 
 activate() {
-    local endpoint="$1"
     install_units &&
         systemctl enable ctx-ui > /dev/null 2>&1 &&
         systemctl restart ctx-ui &&
-        wait_ready "$(probe_url)" "$endpoint"
+        wait_ready "$(probe_url)"
 }
 
 replace_installation() {
-    local endpoint="$1"
     stage="$(mktemp -d /opt/.ctx-ui.XXXXXX)"
     mv "$work/ctx-ui" "$stage/next"
     chown -R root:root "$stage/next"
@@ -198,7 +203,7 @@ replace_installation() {
     if [ -d "$home" ]; then
         mv -T "$home" "$stage/previous"
     fi
-    if mv -T "$stage/next" "$home" && activate "$endpoint"; then
+    if mv -T "$stage/next" "$home" && activate; then
         rm -rf "$stage/previous"
         return 0
     fi
@@ -212,7 +217,7 @@ replace_installation() {
         if mv -T "$stage/previous" "$home" &&
             install_units &&
             systemctl restart ctx-ui &&
-            wait_ready "$(probe_url)" /; then
+            wait_ready "$(probe_url)"; then
             fail "the update failed and the previous release was restored"
         fi
         fail "the update failed and the previous release could not restart"
@@ -243,7 +248,7 @@ main() {
     local public_url="${CTX_UI_PUBLIC_URL:-}"
     local listen="${CTX_UI_LISTEN:-}"
     local version="${CTX_UI_VERSION:-$default_version}"
-    local archive="" uninstall=0 purge=0 latest=0 previous="" endpoint=/ arch
+    local archive="" uninstall=0 purge=0 latest=0 previous="" downloaded=0 arch
 
     while [ $# -gt 0 ]; do
         case "$1" in
@@ -309,7 +314,6 @@ main() {
         [ -z "$archive$public_url$listen" ] || fail "--latest only updates an existing service"
         [ -f "$home/VERSION" ] && [ -f "$env_file" ] || fail "no existing service to update"
         unset CTX_UI_DOWNLOAD_URL
-        endpoint=/healthz
         version="$(latest_version)"
         if ! newer_than "$version" "$(cat "$home/VERSION")"; then
             systemctl is-active --quiet ctx-ui || fail "ctx-ui is up to date but the service is inactive"
@@ -331,6 +335,7 @@ main() {
             return 0
         fi
         archive="$(download "$version" "$arch")"
+        downloaded=1
     elif [ ! -f "$archive" ]; then
         fail "file $archive not found"
     fi
@@ -341,7 +346,7 @@ main() {
     if [ ! -f "$work/ctx-ui/ctx-ui" ] || [ ! -f "$work/ctx-ui/VERSION" ]; then
         fail "archive $archive does not look like a ctx-ui release"
     fi
-    if [ "$latest" -eq 1 ] && [ "$(cat "$work/ctx-ui/VERSION")" != "$version" ]; then
+    if [ "$downloaded" -eq 1 ] && [ "$(cat "$work/ctx-ui/VERSION")" != "$version" ]; then
         fail "release archive does not match $version"
     fi
     version="$(cat "$work/ctx-ui/VERSION")"
@@ -352,6 +357,8 @@ main() {
 
     if ! id -u "$user" > /dev/null 2>&1; then
         useradd --system --user-group --no-create-home --home-dir "$data_dir" --shell "$(nologin_shell)" "$user"
+        install -d -m 750 -o root -g "$user" "$config_dir"
+        id -u "$user" > "$config_dir/installed-uid"
     fi
     install -d -m 700 -o "$user" -g "$user" "$data_dir"
 
@@ -363,7 +370,7 @@ main() {
         configure "$public_url" "$listen"
     fi
 
-    replace_installation "$endpoint"
+    replace_installation
 
     if [ -n "$previous" ] && [ "$previous" != "$version" ]; then
         echo "ctx-ui updated from $previous to $version and running."

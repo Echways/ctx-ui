@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http.HttpResults;
+using CtxUi.Core.ApiKeys;
 using Microsoft.Extensions.Options;
 using CtxUi.Core.Clients;
 using CtxUi.Core.SignIn;
@@ -73,36 +74,53 @@ public static class ClientEndpoints
     public static void MapClients(this RouteGroupBuilder api)
     {
         var clients = api.MapGroup("/clients").WithTags("clients");
-        clients.MapGet("/", ListAsync).WithSummary("All clients; ?name= finds one by name, case-insensitive");
-        clients.MapGet("/{id:guid}", GetAsync).WithSummary("One client");
+        clients.MapGet("/", ListAsync)
+            .Requires(ApiPermissions.ClientsRead).WithSummary("All clients; ?name= finds one by name, case-insensitive");
+        clients.MapGet("/{id:guid}", GetAsync)
+            .Requires(ApiPermissions.ClientsRead).WithSummary("One client");
         clients.MapGet("/{id:guid}/connection", ConnectionAsync)
+            .Requires(ApiPermissions.ClientsSecrets)
             .WithSummary("Token, addresses and a message for the client; ?harness= selects a profile");
-        clients.MapPost("/", AddAsync).WithSummary("Issue a client").WithDescription(
+        clients.MapPost("/", AddAsync)
+            .Requires(ApiPermissions.ClientsWrite, ApiPermissions.ClientsSecrets).WithSummary("Issue a client").WithDescription(
             "expires: date YYYY-MM-DD (UTC) from which access is closed. An empty field in limits removes that limit.");
-        clients.MapPatch("/{id:guid}", ChangeAsync).WithSummary("Change the expiry, inbounds, limits or metadata")
+        clients.MapPatch("/{id:guid}", ChangeAsync)
+            .Requires(ApiPermissions.ClientsWrite).WithSummary("Change the expiry, inbounds, limits or metadata")
             .WithDescription(
                 "A field left out is not changed. expires: YYYY-MM-DD or never. inbounds, limits, metadata and access (maxDevices, directKey) are replaced as a whole.");
         clients.MapPost("/{id:guid}/enable",
                 (Guid id, ClientService service, CancellationToken ct) => SwitchAsync(service, id, true, ct))
+            .Requires(ApiPermissions.ClientsWrite)
             .WithSummary("Restore access");
         clients.MapPost("/{id:guid}/disable",
                 (Guid id, ClientService service, CancellationToken ct) => SwitchAsync(service, id, false, ct))
+            .Requires(ApiPermissions.ClientsWrite)
             .WithSummary("Close access without removing the client");
         clients.MapPost("/{id:guid}/reset-quota", ResetQuotaAsync)
+            .Requires(ApiPermissions.ClientsWrite)
             .WithSummary("Reset the quota counter and start a new period");
-        clients.MapPost("/{id:guid}/reissue", ReissueAsync).WithSummary("Issue a new token; the old one stops working");
+        clients.MapPost("/{id:guid}/reissue", ReissueAsync)
+            .Requires(ApiPermissions.ClientsWrite, ApiPermissions.ClientsSecrets).WithSummary("Issue a new token; the old one stops working");
         clients.MapGet("/{id:guid}/devices", DevicesAsync)
+            .Requires(ApiPermissions.DevicesRead)
             .WithSummary("Devices of the client, including disconnected ones");
-        clients.MapDelete("/{id:guid}/devices/{deviceId:guid}", DisconnectAsync).WithSummary("Disconnect one device");
+        clients.MapDelete("/{id:guid}/devices/{deviceId:guid}", DisconnectAsync)
+            .Requires(ApiPermissions.DevicesWrite).WithSummary("Disconnect one device");
         clients.MapDelete("/{id:guid}/devices", DisconnectAllAsync)
+            .Requires(ApiPermissions.DevicesWrite)
             .WithSummary("Disconnect every device of the client");
         clients.MapPost("/{id:guid}/invite", InviteAsync)
+            .Requires(ApiPermissions.ClientsWrite, ApiPermissions.ClientsSecrets)
             .WithSummary("Issue an invite link that binds an outside account to the client")
             .WithDescription("The link works once and expires in 7 days; a new one replaces the previous.");
-        clients.MapGet("/{id:guid}/links", LinksAsync).WithSummary("Accounts linked to the client");
-        clients.MapDelete("/{id:guid}/links/{linkId:guid}", UnlinkOneAsync).WithSummary("Unlink one account");
-        clients.MapDelete("/{id:guid}/links/{provider}", UnlinkAsync).WithSummary("Unlink every account of a provider");
-        clients.MapDelete("/{id:guid}", RemoveAsync).WithSummary("Remove the client");
+        clients.MapGet("/{id:guid}/links", LinksAsync)
+            .Requires(ApiPermissions.ClientsRead).WithSummary("Accounts linked to the client");
+        clients.MapDelete("/{id:guid}/links/{linkId:guid}", UnlinkOneAsync)
+            .Requires(ApiPermissions.ClientsWrite).WithSummary("Unlink one account");
+        clients.MapDelete("/{id:guid}/links/{provider}", UnlinkAsync)
+            .Requires(ApiPermissions.ClientsWrite).WithSummary("Unlink every account of a provider");
+        clients.MapDelete("/{id:guid}", RemoveAsync)
+            .Requires(ApiPermissions.ClientsWrite).WithSummary("Remove the client");
     }
 
     private static async Task<Ok<List<ClientView>>> ListAsync(

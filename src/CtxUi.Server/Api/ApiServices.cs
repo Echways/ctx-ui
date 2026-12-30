@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.OpenApi;
+using CtxUi.Core.ApiKeys;
 using CtxUi.Core.Routing;
 
 namespace CtxUi.Server.Api;
@@ -16,17 +17,38 @@ public static class ApiServices
 
     private const string Policy = "api";
 
+    private sealed record RequiredPermissions(string[] Values);
+
+    internal static RouteHandlerBuilder Requires(this RouteHandlerBuilder route, params string[] permissions) =>
+        route.WithMetadata(new RequiredPermissions(permissions));
+
+    private static bool Allows(HttpContext http, params string[] permissions)
+    {
+        return http.User.Identities.Any(identity =>
+            identity.IsAuthenticated && identity.AuthenticationType == ApiKeyAuthentication.SchemeName &&
+            (identity.HasClaim(ApiKeyAuthentication.PermissionClaim, ApiPermissions.Full) ||
+             permissions.All(permission => identity.HasClaim(ApiKeyAuthentication.PermissionClaim, permission))));
+    }
+
     public static IServiceCollection AddCtxUiApi(this IServiceCollection services)
     {
         services.AddAuthentication()
             .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthentication>(ApiKeyAuthentication.SchemeName, null);
         services.AddAuthorizationBuilder()
             .AddPolicy(Policy,
-                policy => policy.AddAuthenticationSchemes(ApiKeyAuthentication.SchemeName).RequireAuthenticatedUser());
+                policy => policy.AddAuthenticationSchemes(ApiKeyAuthentication.SchemeName).RequireAuthenticatedUser()
+                    .RequireAssertion(context => context.Resource is HttpContext http &&
+                        http.GetEndpoint()?.Metadata.GetMetadata<RequiredPermissions>() is { Values.Length: > 0 } grants &&
+                        Allows(http, grants.Values)));
         services.AddAuthorizationBuilder()
             .AddPolicy(ExtensionsPolicy, policy => policy
                 .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme, ApiKeyAuthentication.SchemeName)
-                .RequireAuthenticatedUser());
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context => context.Resource is HttpContext http &&
+                    (http.Request.Headers.Authorization.Count > 0
+                        ? Allows(http, ApiPermissions.Extensions)
+                        : context.User.Identities.Any(identity => identity.IsAuthenticated &&
+                            identity.AuthenticationType == IdentityConstants.ApplicationScheme))));
         services.AddProblemDetails();
         services.ConfigureHttpJsonOptions(options =>
             options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -87,6 +109,7 @@ public static class ApiServices
                 return endpoints.Profiles.Where(profile => profile.Enabled)
                     .Select(profile => new { profile.Id, profile.Name, PublicUrl = endpoints.EffectiveUrl(profile) });
             })
+            .Requires(ApiPermissions.InboundsRead)
             .WithTags("harnesses").WithSummary("Enabled harness profiles and their effective public URLs");
         api.MapOAuth();
         api.MapUsage();

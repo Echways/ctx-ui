@@ -232,4 +232,7 @@
   <data name="OutcomeToolUnconfirmed" xml:space="preserve">
     <value>tool result unconfirmed</value>
   </data>
+  <data name="InvalidApiPermissions" xml:space="preserve">
+    <value>Select valid API permissions or full access alone.</value>
+  </data>
 </root>

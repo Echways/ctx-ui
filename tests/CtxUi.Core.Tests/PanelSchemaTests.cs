@@ -29,6 +29,22 @@ public class PanelSchemaTests
     }
 
     [Fact]
+    public async Task Existing_keys_keep_full_access_after_migration()
+    {
+        await using var connection = new SqliteConnection("DataSource=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<CtxUiDbContext>().UseSqlite(connection).Options;
+        await using var db = new CtxUiDbContext(options);
+        await db.GetService<IMigrator>().MigrateAsync("PreserveSubscriptionRefreshTokens");
+        await db.Database.ExecuteSqlRawAsync("""
+            INSERT INTO ApiKeys (Id, Name, NameKey, SecretHash, SecretPrefix, CreatedAt)
+            VALUES ('22222222-2222-2222-2222-222222222222', 'ci', 'CI', 'hash', 'prefix', 0);
+            """);
+        await db.Database.MigrateAsync();
+        Assert.Equal("full", (await db.ApiKeys.SingleAsync()).Permissions);
+    }
+
+    [Fact]
     public async Task Admin_round_trips_with_lockout_state()
     {
         await using var database = await TestDatabase.CreateAsync();

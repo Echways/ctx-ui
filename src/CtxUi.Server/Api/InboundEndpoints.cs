@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http.HttpResults;
+using CtxUi.Core.ApiKeys;
 using CtxUi.Core.Inbounds;
 
 namespace CtxUi.Server.Api;
@@ -42,18 +43,24 @@ public static class InboundEndpoints
     public static void MapInbounds(this RouteGroupBuilder api)
     {
         var inbounds = api.MapGroup("/inbounds").WithTags("inbounds");
-        inbounds.MapGet("/", ListAsync).WithSummary("All inbounds");
-        inbounds.MapGet("/{slug}", GetAsync).WithSummary("One inbound");
-        inbounds.MapPut("/{slug}", PutAsync).WithSummary("Create or replace an inbound").WithDescription(
+        inbounds.MapGet("/", ListAsync)
+            .Requires(ApiPermissions.InboundsRead).WithSummary("All inbounds");
+        inbounds.MapGet("/{slug}", GetAsync)
+            .Requires(ApiPermissions.InboundsRead).WithSummary("One inbound");
+        inbounds.MapPut("/{slug}", PutAsync)
+            .Requires(ApiPermissions.InboundsWrite).WithSummary("Create or replace an inbound").WithDescription(
             "A timeout or body limit left out gets its default. upstreamHeaders are write-only: " +
             "without the field the headers stay as they are, {} removes them all.");
         inbounds.MapPost("/{slug}/enable",
                 (string slug, InboundService service, CancellationToken ct) => SwitchAsync(service, slug, true, ct))
+            .Requires(ApiPermissions.InboundsWrite)
             .WithSummary("Enable the inbound");
         inbounds.MapPost("/{slug}/disable",
                 (string slug, InboundService service, CancellationToken ct) => SwitchAsync(service, slug, false, ct))
+            .Requires(ApiPermissions.InboundsWrite)
             .WithSummary("Disable the inbound without removing it");
-        inbounds.MapDelete("/{slug}", RemoveAsync).WithSummary("Remove the inbound and every client's access to it");
+        inbounds.MapDelete("/{slug}", RemoveAsync)
+            .Requires(ApiPermissions.InboundsWrite).WithSummary("Remove the inbound and every client's access to it");
     }
 
     private static async Task<Ok<List<InboundView>>> ListAsync(InboundService inbounds, CancellationToken ct)

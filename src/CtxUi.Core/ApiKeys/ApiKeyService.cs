@@ -7,8 +7,12 @@ public sealed record IssuedApiKey(ApiKey Key, string Secret);
 
 public sealed class ApiKeyService(CtxUiDbContext db, TimeProvider clock)
 {
-    public async Task<IssuedApiKey> AddAsync(string name, CancellationToken ct = default)
+    public Task<IssuedApiKey> AddAsync(string name, CancellationToken ct = default) =>
+        AddAsync(name, ApiPermissions.Full, ct);
+
+    public async Task<IssuedApiKey> AddAsync(string name, string permissions, CancellationToken ct = default)
     {
+        var grants = ApiPermissions.Normalize(permissions);
         var parsed = ApiKeyName.Parse(name);
         var key = ApiKeyName.Key(parsed);
         if (await db.ApiKeys.AnyAsync(known => known.NameKey == key, ct))
@@ -20,6 +24,7 @@ public sealed class ApiKeyService(CtxUiDbContext db, TimeProvider clock)
             Id = Guid.NewGuid(),
             Name = parsed,
             NameKey = key,
+            Permissions = grants,
             SecretHash = ApiKeySecret.Hash(secret),
             SecretPrefix = ApiKeySecret.DisplayPrefix(secret),
             CreatedAt = clock.GetUtcNow()

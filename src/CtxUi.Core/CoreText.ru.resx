@@ -178,6 +178,9 @@
   <data name="IdleDaysOutOfRange" xml:space="preserve">
     <value>дней без использования до отключения устройства: допускается целое число от 1 до {0}</value>
   </data>
+  <data name="DeviceLimitReached" xml:space="preserve">
+    <value>отключите лишние устройства перед заменой</value>
+  </data>
   <data name="DeviceLimitOutOfRange" xml:space="preserve">
     <value>лимит устройств: допускается целое число от 1 до {0}, пустое значение снимает лимит</value>
   </data>

@@ -12,6 +12,7 @@ public sealed class DeviceService(CtxUiDbContext db, TimeProvider clock)
     public async Task<DeviceAdmission> AdmitAsync(Guid clientId, string marker, DeviceSeen seen,
         CancellationToken ct = default)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var markerHash = DeviceMarker.Hash(marker);
         var active = await ActiveOf(clientId, await IdleCutoffAsync(ct)).Include(device => device.Apps).ToListAsync(ct);
         if (active.FirstOrDefault(device => device.MarkerHash == markerHash) is { } known)
@@ -20,6 +21,7 @@ public sealed class DeviceService(CtxUiDbContext db, TimeProvider clock)
             known.SignInIp = seen.Ip;
             known.SignedInWith = seen.SignedInWith;
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
             return new DeviceAdmission(known, active);
         }
 
@@ -28,17 +30,31 @@ public sealed class DeviceService(CtxUiDbContext db, TimeProvider clock)
         if (active.Count >= limit)
             return new DeviceAdmission(null, active.OrderByDescending(device => device.CreatedAt).ToList());
 
-        return new DeviceAdmission(await CreateAsync(clientId, markerHash, seen, ct), active);
+        var created = await CreateAsync(clientId, markerHash, seen, ct);
+        await transaction.CommitAsync(ct);
+        return new DeviceAdmission(created, active);
     }
 
     public async Task<Device> ReplaceAsync(Guid clientId, Guid replacedId, string marker, DeviceSeen seen,
         CancellationToken ct = default)
     {
-        var replaced = await ActiveOf(clientId, await IdleCutoffAsync(ct))
-                           .SingleOrDefaultAsync(device => device.Id == replacedId, ct)
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var active = await ActiveOf(clientId, await IdleCutoffAsync(ct)).ToListAsync(ct);
+        var replaced = active.SingleOrDefault(device => device.Id == replacedId)
                        ?? throw new NotFoundException(CoreText.DeviceNotFound);
+        var markerHash = DeviceMarker.Hash(marker);
+        if (active.FirstOrDefault(device => device.MarkerHash == markerHash) is { } known)
+            return known;
+
+        var limit = await db.Clients.Where(client => client.Id == clientId).Select(client => client.MaxDevices)
+            .SingleAsync(ct);
+        if (active.Count > limit)
+            throw new DomainException(CoreText.DeviceLimitReached);
+
         Revoke(replaced, DeviceRevocation.User);
-        return await CreateAsync(clientId, DeviceMarker.Hash(marker), seen, ct);
+        var created = await CreateAsync(clientId, markerHash, seen, ct);
+        await transaction.CommitAsync(ct);
+        return created;
     }
 
     public async Task<bool> IsActiveAsync(Guid deviceId, CancellationToken ct = default)
@@ -151,7 +167,7 @@ public sealed class DeviceService(CtxUiDbContext db, TimeProvider clock)
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         foreach (var (deviceId, at) in seen)
             await db.Devices
-                .Where(device => device.Id == deviceId)
+                .Where(device => device.Id == deviceId && (device.LastUsedAt == null || device.LastUsedAt < at))
                 .ExecuteUpdateAsync(setters => setters.SetProperty(device => device.LastUsedAt, at), ct);
 
         await transaction.CommitAsync(ct);

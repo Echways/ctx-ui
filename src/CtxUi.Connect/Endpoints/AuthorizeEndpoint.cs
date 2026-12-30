@@ -12,6 +12,7 @@ using CtxUi.Connect.Pages;
 using CtxUi.Connect.Registration;
 using CtxUi.Connect.Resources;
 using CtxUi.Connect.SignIn;
+using CtxUi.Core;
 using CtxUi.Core.Routing;
 using CtxUi.Core.SignIn;
 using static OpenIddict.Abstractions.OpenIddictConstants;
@@ -105,7 +106,7 @@ public static class AuthorizeEndpoint
             {
                 Devices = admission.Active,
                 Limit = client.MaxDevices ?? admission.Active.Count,
-                snapshot.SignIn.SelfRevoke,
+                SelfRevoke = snapshot.SignIn.SelfRevoke && admission.Active.Count <= client.MaxDevices,
                 ReturnUrl = returnUrl
             });
 
@@ -188,9 +189,17 @@ public static class AuthorizeEndpoint
         if (await SignedIn.ReadAsync(http, snapshot) is not { } signedIn)
             return ConnectResults.ToSignIn(http, target);
 
-        await devices.ReplaceAsync(signedIn.Client.Id, deviceId, DeviceMarkerCookie.GetOrIssue(http),
-            signedIn.Seen(http), http.RequestAborted);
-        await snapshot.RefreshAsync(http.RequestAborted);
+        try
+        {
+            await devices.ReplaceAsync(signedIn.Client.Id, deviceId, DeviceMarkerCookie.GetOrIssue(http),
+                signedIn.Seen(http), http.RequestAborted);
+        }
+        catch (DomainException failure)
+        {
+            return ConnectResults.Notice(failure.Message, StatusCodes.Status409Conflict);
+        }
+
+        await snapshot.RefreshAsync();
         return ConnectResults.Back(http, target);
     }
 

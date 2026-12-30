@@ -50,6 +50,71 @@ public class OAuthDeviceTests
         return response.StatusCode;
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Concurrent_admissions_share_the_last_slot_only_for_the_same_browser(bool sameMarker)
+    {
+        await using var gateway = await OAuthHarness.StartAsync();
+        await gateway.AddInboundAsync("echo", "https://example.org/mcp");
+        var client = (await gateway.AddClientAsync("Иванов", ["echo"])).Client;
+        await SetLimitAsync(gateway, client.Id, 1);
+        var marker = DeviceMarker.Generate();
+        var seen = new DeviceSeen("Browser", "127.0.0.1", Device.ByKey);
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Task<DeviceAdmission> AdmitAsync(string browser) => gateway.ChangeAsync(async services =>
+        {
+            var devices = services.GetRequiredService<DeviceService>();
+            await start.Task;
+            return await devices.AdmitAsync(client.Id, browser, seen);
+        });
+
+        var first = AdmitAsync(marker);
+        var second = AdmitAsync(sameMarker ? marker : DeviceMarker.Generate());
+        start.SetResult();
+        var admissions = await Task.WhenAll(first, second);
+
+        var stored = Assert.Single(await DevicesAsync(gateway, client.Id));
+        Assert.Equal(sameMarker ? 2 : 1, admissions.Count(item => item.Device?.Id == stored.Id));
+    }
+
+    [Fact]
+    public async Task Only_one_replacement_of_the_same_device_succeeds()
+    {
+        await using var gateway = await OAuthHarness.StartAsync();
+        await gateway.AddInboundAsync("echo", "https://example.org/mcp");
+        var client = (await gateway.AddClientAsync("Иванов", ["echo"])).Client;
+        await SetLimitAsync(gateway, client.Id, 1);
+        var seen = new DeviceSeen("Browser", "127.0.0.1", Device.ByKey);
+        var old = await gateway.ChangeAsync(services => services.GetRequiredService<DeviceService>()
+            .AdmitAsync(client.Id, DeviceMarker.Generate(), seen));
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Task<bool> ReplaceAsync() => gateway.ChangeAsync(async services =>
+        {
+            var devices = services.GetRequiredService<DeviceService>();
+            await start.Task;
+            try
+            {
+                await devices.ReplaceAsync(client.Id, old.Device!.Id, DeviceMarker.Generate(), seen);
+                return true;
+            }
+            catch (CtxUi.Core.NotFoundException)
+            {
+                return false;
+            }
+        });
+
+        var first = ReplaceAsync();
+        var second = ReplaceAsync();
+        start.SetResult();
+        var results = await Task.WhenAll(first, second);
+
+        Assert.Single(results, succeeded => succeeded);
+        Assert.Single(await DevicesAsync(gateway, client.Id), device => device.RevokedAt == null);
+    }
+
     [Fact]
     public async Task Limit_page_lists_devices_and_replacement_lets_the_new_one_in()
     {

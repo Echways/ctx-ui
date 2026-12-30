@@ -182,6 +182,37 @@ public class DeviceServiceTests
     }
 
     [Fact]
+    public async Task Idle_period_starts_after_a_dated_subscription_ends()
+    {
+        await using var database = await ClientWithLimitAsync(1);
+        var client = (await Clients(database).AddAsync("Петров", ["echo"], _clock.GetUtcNow().AddDays(60))).Client;
+        var device = (await Devices(database).AdmitAsync(client.Id, Marker, Seen)).Device!;
+
+        _clock.Advance(TimeSpan.FromDays(31));
+        Assert.Equal(1, await Devices(database).ActiveCountAsync(client.Id));
+        Assert.Equal(0, await Devices(database).RevokeIdleAsync());
+        _clock.Advance(TimeSpan.FromDays(58));
+        Assert.True(await Devices(database).IsActiveAsync(device.Id));
+        _clock.Advance(TimeSpan.FromDays(2));
+        Assert.Equal(1, await Devices(database).RevokeIdleAsync());
+        Assert.False(await Devices(database).IsActiveAsync(device.Id));
+    }
+
+    [Fact]
+    public async Task Replacement_with_an_active_marker_does_not_consume_another_slot()
+    {
+        await using var database = await ClientWithLimitAsync(2);
+        var first = (await Devices(database).AdmitAsync(_clientId, Marker, Seen)).Device!;
+        var second = (await Devices(database).AdmitAsync(_clientId, DeviceMarker.Generate(), Seen)).Device!;
+
+        var result = await Devices(database).ReplaceAsync(_clientId, second.Id, Marker, Seen);
+
+        Assert.Equal(first.Id, result.Id);
+        Assert.True(await Devices(database).IsActiveAsync(second.Id));
+        Assert.Equal(2, await Devices(database).ActiveCountAsync(_clientId));
+    }
+
+    [Fact]
     public async Task Recent_use_keeps_a_device_active()
     {
         await using var database = await ClientWithLimitAsync(1);
@@ -190,6 +221,7 @@ public class DeviceServiceTests
         await Devices(database).MarkUsedAsync([KeyValuePair.Create(device.Id, _clock.GetUtcNow())]);
 
         _clock.Advance(TimeSpan.FromDays(20));
+        await Devices(database).MarkUsedAsync([KeyValuePair.Create(device.Id, TestData.Now)]);
 
         Assert.True(await Devices(database).IsActiveAsync(device.Id));
         Assert.Equal(0, await Devices(database).RevokeIdleAsync());
@@ -276,9 +308,16 @@ public class DeviceServiceTests
         await using var database = await ClientWithLimitAsync(null);
         var other = (await Clients(database).AddAsync("Петров", ["echo"])).Client.Id;
         var foreign = (await Devices(database).AdmitAsync(other, Marker, Seen)).Device!;
+        var revision = await RevisionAsync(database);
 
         await Assert.ThrowsAsync<NotFoundException>(() =>
             Devices(database).RevokeAsync(_clientId, foreign.Id, DeviceRevocation.Admin));
+
+        var saved = await Devices(database).GetAsync(foreign.Id);
+        Assert.True(await Devices(database).IsActiveAsync(foreign.Id));
+        Assert.Null(saved.RevokedAt);
+        Assert.Null(saved.RevokedReason);
+        Assert.Equal(revision, await RevisionAsync(database));
     }
 
     [Fact]

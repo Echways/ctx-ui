@@ -64,7 +64,7 @@ public static class ExternalEndpoints
     {
         var external = await http.AuthenticateAsync(ProviderSchemes.ExternalScheme);
         await http.SignOutAsync(ProviderSchemes.ExternalScheme);
-        if (external.Principal is not { } principal
+        if (external.Properties?.GetString("cabinet_origin") is not null || external.Principal is not { } principal
             || external.Properties?.GetString(ProviderSchemes.ProviderItem) is not { } provider
             || ExternalIdentityReader.Read(provider, principal) is not { } identity)
             return ConnectResults.Notice(ConnectText.ExternalFailed);

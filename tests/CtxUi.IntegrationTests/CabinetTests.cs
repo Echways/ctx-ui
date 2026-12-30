@@ -9,6 +9,7 @@ using CtxUi.Core.Usage;
 using CtxUi.Extensions;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
@@ -17,6 +18,60 @@ namespace CtxUi.IntegrationTests;
 
 public class CabinetTests
 {
+    [Fact]
+    public async Task Verified_provider_identity_requires_extension_approval_and_a_live_stamp()
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256,
+            RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5),
+            DateTimeOffset.UtcNow.AddHours(1));
+        await using var provider = await FakeOidcProvider.StartAsync(certificate);
+        var binding = new Binding();
+        var stamp = Guid.NewGuid();
+        const string access = "CtxUi.Cabinet.Access.v1";
+        await using var gateway = await SampleExtensionHost.StartAsync(configure: builder =>
+        {
+            builder.WebHost.ConfigureKestrel(options =>
+                options.Listen(IPAddress.Loopback, 0, listen => listen.UseHttps(certificate)));
+            builder.Configuration["CtxUi:Cabinet:Enabled"] = "true";
+            builder.Configuration["CtxUi:Cabinet:Issuer"] = provider.Issuer;
+            builder.Configuration["CtxUi:Cabinet:ClientId"] = "cabinet-test";
+            builder.Configuration["CtxUi:Cabinet:ClientSecret"] = "test-secret";
+            builder.Services.AddSingleton<ICabinetBinding>(binding);
+            builder.Services.AddKeyedSingleton<Func<CabinetIdentity, CancellationToken, Task<Guid?>>>(access,
+                (_, _) => Task.FromResult<Guid?>(stamp));
+            builder.Services.AddKeyedSingleton<Func<HttpContext, CabinetIdentity?, IReadOnlyDictionary<string, string>,
+                Task<(CabinetIdentity?, IResult)>>>(access, (_, identity, _) =>
+                Task.FromResult((identity, Results.Ok())));
+            builder.Services.PostConfigure<OpenIdConnectOptions>("CtxUi.Cabinet.Oidc",
+                options => options.BackchannelHttpHandler = Handler(certificate));
+        });
+        await using var upstream = await FakeUpstream.StartAsync();
+        await gateway.AddInboundAsync("echo", upstream.McpUrl);
+        var template = await gateway.AddClientAsync("Template", ["echo"], limits: new(42, 3, 500));
+        var id = await gateway.ChangeAsync(services =>
+            services.GetRequiredKeyedService<Func<Guid, string, CancellationToken, Task<Guid?>>>(access)
+                (template.Client.Id, "New user", CancellationToken.None));
+        Assert.NotNull(id);
+        Assert.NotEqual(template.Client.Id, id);
+        provider.Subject = "new";
+        binding.Accounts[new(provider.Issuer, "new")] = id.Value;
+        using var browser = new HttpClient(Handler(certificate)) { BaseAddress = new Uri(gateway.BaseUrl) };
+        await ExpectStatus(browser.PostAsync("/cabinet/access", null), HttpStatusCode.BadRequest);
+        using var challenge = await browser.GetAsync("/cabinet/access/provider/cabinet");
+        using var authorize = await browser.GetAsync(challenge.Headers.Location);
+        using var callback = await browser.GetAsync(authorize.Headers.Location);
+        Assert.Equal("/cabinet/access", callback.Headers.Location?.OriginalString);
+        await ExpectStatus(browser.GetAsync("/cabinet/profile"), HttpStatusCode.Unauthorized);
+        await ExpectStatus(browser.GetAsync("/cabinet/access"), HttpStatusCode.OK);
+        var profile = await browser.GetFromJsonAsync<CabinetProfile>("/cabinet/profile");
+        Assert.Equal(id, profile!.Id);
+        Assert.Equal(500, profile.QuotaCalls);
+        stamp = Guid.NewGuid();
+        await ExpectStatus(browser.GetAsync("/cabinet/profile"), HttpStatusCode.Unauthorized);
+    }
+
     [Fact]
     public async Task Cabinet_is_scoped_to_the_live_binding_and_keeps_operator_access_separate()
     {

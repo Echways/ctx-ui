@@ -217,13 +217,19 @@ sudo ctx-ui extension install builder-0.1.4.zip
 sudo systemctl restart ctx-ui
 ```
 
-Docker install: put `builder-compose.yaml` and `builder-compose.docker.yaml` next to
-the `compose.yaml` of ctx-ui and add to `.env`:
+For Docker, put `builder-compose.yaml` and `builder-compose.docker.yaml` next to
+the active ctx-ui Compose file. Update each key in `.env` once. With bundled Caddy use
 
 ```
 CTXB_VERSION=0.1.4
 CTXB_RUNNER_TOKEN=<64 hex digits>
 COMPOSE_FILE=compose.yaml:builder-compose.yaml:builder-compose.docker.yaml
+```
+
+For an external proxy, use this `COMPOSE_FILE` value instead:
+
+```
+COMPOSE_FILE=compose.external-proxy.yaml:builder-compose.yaml:builder-compose.docker.yaml
 ```
 
 The order of the files matters, the overlay goes last; it keeps the project name

@@ -206,13 +206,20 @@ sudo ctx-ui extension install builder-0.1.4.zip
 sudo systemctl restart ctx-ui
 ```
 
-Установка через Docker: положите `builder-compose.yaml` и `builder-compose.docker.yaml`
-рядом с `compose.yaml` ctx-ui и добавьте в `.env`:
+Для Docker положите `builder-compose.yaml` и `builder-compose.docker.yaml` рядом
+с действующим файлом Compose ctx-ui. Укажите каждый ключ в `.env` один раз.
+Для встроенного Caddy используйте следующие значения.
 
 ```
 CTXB_VERSION=0.1.4
 CTXB_RUNNER_TOKEN=<64 шестнадцатеричные цифры>
 COMPOSE_FILE=compose.yaml:builder-compose.yaml:builder-compose.docker.yaml
+```
+
+Для внешнего прокси используйте вместо этого значение `COMPOSE_FILE`:
+
+```
+COMPOSE_FILE=compose.external-proxy.yaml:builder-compose.yaml:builder-compose.docker.yaml
 ```
 
 Порядок файлов важен, оверлей идёт последним: он сохраняет имя проекта `ctx-ui`,

@@ -79,6 +79,9 @@ map $http_upgrade $connection_upgrade {
 server {
     listen 443 ssl;
     server_name mcp.example.com;
+    ssl_certificate /etc/nginx/tls/fullchain.pem;
+    ssl_certificate_key /etc/nginx/tls/privkey.pem;
+    client_max_body_size 64m;
 
     location / {
         proxy_pass http://127.0.0.1:8080;
@@ -96,6 +99,11 @@ server {
 ```
 
 The `map` block goes in `http`.
+
+Replace the domain and TLS paths with your own. The 64 MiB ceiling allows
+the largest inbound request supported by the gateway. Lower it if all inbounds
+use a smaller limit. Disabling access logs still leaves request paths in some
+error messages. Restrict access to error logs and redact paths before forwarding logs.
 
 | Directive | Why |
 | --- | --- |
@@ -252,10 +260,10 @@ project.
 
 ### Upgrade
 
-In the `ctx-ui` directory:
+In the `ctx-ui` directory, set `CTX_UI_VERSION` in `.env` to the desired release tag. Then run the following command.
 
 ```bash
-sed -i 's/^CTX_UI_VERSION=.*/CTX_UI_VERSION=0.1.4/' .env && docker compose up -d
+docker compose pull ctx-ui && docker compose up -d
 ```
 
 Compose pulls the new image and recreates the container; data stays in the

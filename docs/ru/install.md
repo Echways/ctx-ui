@@ -85,6 +85,9 @@ map $http_upgrade $connection_upgrade {
 server {
     listen 443 ssl;
     server_name mcp.example.com;
+    ssl_certificate /etc/nginx/tls/fullchain.pem;
+    ssl_certificate_key /etc/nginx/tls/privkey.pem;
+    client_max_body_size 64m;
 
     location / {
         proxy_pass http://127.0.0.1:8080;
@@ -102,6 +105,12 @@ server {
 ```
 
 Блок `map` ставится в `http`.
+
+Замените домен и пути к сертификату и ключу на свои. Лимит 64 МиБ позволяет
+передать максимальный запрос, который поддерживает шлюз. Его можно снизить,
+если на всех инбаундах лимит меньше. Даже при отключённом журнале доступа
+пути запросов могут попасть в журнал ошибок. Ограничьте доступ к нему
+и удаляйте пути перед отправкой журналов во внешние системы.
 
 | Директива | Зачем |
 | --- | --- |
@@ -262,10 +271,10 @@ docker compose exec ctx-ui ctx-ui admin add admin
 
 ### Обновление
 
-В каталоге `ctx-ui`:
+В каталоге `ctx-ui` задайте в `.env` нужный тег релиза для `CTX_UI_VERSION`. Затем выполните команду.
 
 ```bash
-sed -i 's/^CTX_UI_VERSION=.*/CTX_UI_VERSION=0.1.4/' .env && docker compose up -d
+docker compose pull ctx-ui && docker compose up -d
 ```
 
 Compose скачает новый образ и пересоздаст контейнер; данные остаются в томе.

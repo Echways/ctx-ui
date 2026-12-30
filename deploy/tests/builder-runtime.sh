@@ -3,8 +3,8 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 work="$(mktemp -d)"
-suffix="$$-$(date +%s)"
-label="ctx-ui.builder-test=1"
+suffix="$(cat /proc/sys/kernel/random/uuid)"
+label="ctx-ui.builder-test=$suffix"
 runtime_image="ctx-ui-builder-test-runtime:$suffix"
 egress_image="ctx-ui-builder-test-egress:$suffix"
 network="ctx-ui-builder-test-net-$suffix"
@@ -231,21 +231,24 @@ docker network create --internal --label "$label" --opt com.docker.network.bridg
 docker run -d --name "$egress" --label "$label" --network bridge "${hardened[@]}" "$egress_image" > /dev/null
 docker network connect --alias egress "$network" "$egress"
 egress_ip="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$network\").IPAddress}}" "$egress")"
-gateway="$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' "$network")"
+gateway="$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' bridge)"
+[ -n "$gateway" ] && [ "$gateway" != "<no value>" ] || exit 1
 python3 -m http.server 18899 --bind 0.0.0.0 --directory "$work" > /dev/null 2>&1 &
 listener_pid=$!
 sleep 1
+kill -0 "$listener_pid"
+curl --noproxy '*' -fsS --max-time 3 "http://$gateway:18899/" > /dev/null
 
 echo "== project"
 project="$work/project"
 write_hello_project "$project"
-seed_project hello "$project"
-check "prepare works on a read-only root" prepare hello
+seed_project "hello-$suffix" "$project"
+check "prepare works on a read-only root" prepare "hello-$suffix"
 check "prepare writes the lock" contains "fastmcp==$fastmcp_version" \
-    "$(docker run --rm -v hello-env:/env:ro "$runtime_image" cat /env/requirements.lock 2> /dev/null || true)"
+    "$(docker run --rm -v "hello-$suffix-env":/env:ro "$runtime_image" cat /env/requirements.lock 2> /dev/null || true)"
 
 echo "== server"
-start_server hello
+start_server "hello-$suffix"
 check "the server answers /healthz with ok" healthy
 check "the server runs as 10001" equals "10001" "$(docker exec "$server" id -u)"
 check "writing to /code is refused" fails docker exec "$server" touch /code/x
@@ -286,11 +289,11 @@ from fastmcp.tools import tool
 def get_package(package: str) -> str:
     return package
 PY
-seed_project conflict "$conflict"
-prepare conflict
+seed_project "conflict-$suffix" "$conflict"
+prepare "conflict-$suffix"
 code=0
 timeout 60 docker run --rm --label "$label" --network "$network" "${hardened[@]}" "${proxied[@]}" --env BUILDER_BASE_URL=https://pypi.org \
-    -v conflict-code:/code:ro -v conflict-env:/env:ro "$runtime_image" \
+    -v "conflict-$suffix-code":/code:ro -v "conflict-$suffix-env":/env:ro "$runtime_image" \
     /env/.venv/bin/fastmcp run /code/fastmcp.json --skip-env --no-banner > "$work/conflict.log" 2>&1 || code=$?
 check "a tool name from two providers stops the server with code 1" equals "1" "$code"
 check "the failure names the tool" contains "tool name defined more than once: get_package" "$(cat "$work/conflict.log")"
@@ -299,17 +302,17 @@ echo "== broken code"
 broken="$work/broken"
 write_hello_project "$broken"
 printf 'def broken(:\n' > "$broken/mcp/broken.py"
-seed_project broken "$broken"
-prepare broken
+seed_project "broken-$suffix" "$broken"
+prepare "broken-$suffix"
 code=0
 timeout 60 docker run --rm --label "$label" --network "$network" "${hardened[@]}" "${proxied[@]}" --env BUILDER_BASE_URL=https://pypi.org \
-    -v broken-code:/code:ro -v broken-env:/env:ro "$runtime_image" \
+    -v "broken-$suffix-code":/code:ro -v "broken-$suffix-env":/env:ro "$runtime_image" \
     /env/.venv/bin/fastmcp run /code/fastmcp.json --skip-env --no-banner > "$work/broken.log" 2>&1 || code=$?
 check "a file that does not import stops the server with code 1" equals "1" "$code"
 check "the failure names the file" contains "broken.py" "$(cat "$work/broken.log")"
 
 echo "== openapi without a base url"
-docker run --rm --label "$label" --network "$network" "${hardened[@]}" -v hello-code:/code:ro -v hello-env:/env:ro \
+docker run --rm --label "$label" --network "$network" "${hardened[@]}" -v "hello-$suffix-code":/code:ro -v "hello-$suffix-env":/env:ro \
     "$runtime_image" /env/.venv/bin/fastmcp run /code/fastmcp.json --skip-env --no-banner > "$work/nobase.log" 2>&1 || true
 check "a missing base url fails clearly" contains "BUILDER_BASE_URL" "$(cat "$work/nobase.log")"
 
@@ -318,9 +321,9 @@ plain="$work/plain"
 mkdir -p "$plain/mcp"
 cp "$project/fastmcp.json" "$plain/fastmcp.json"
 cp "$project/mcp/hello.py" "$plain/mcp/hello.py"
-seed_project plain "$plain"
-prepare plain
-start_server plain
+seed_project "plain-$suffix" "$plain"
+prepare "plain-$suffix"
+start_server "plain-$suffix"
 check "a project with only code starts" healthy
 check "a project with only code lists its tool" equals "hello" "$(mcp tools)"
 

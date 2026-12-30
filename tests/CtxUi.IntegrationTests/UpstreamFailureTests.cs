@@ -61,9 +61,18 @@ public class UpstreamFailureTests
                        $"Host: {address.Authority}\r\n" +
                        $"Authorization: Bearer {issued.Token}\r\n" +
                        "Content-Type: application/json\r\n" +
-                       "Content-Length: 1000\r\n\r\n" +
-                       ToolCall[..10];
-            await socket.GetStream().WriteAsync(Encoding.ASCII.GetBytes(head));
+                       "Content-Length: 1000\r\n" +
+                       "Expect: 100-continue\r\n\r\n";
+            var stream = socket.GetStream();
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(head));
+
+            // Wait until Kestrel starts reading the body before closing the connection.
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            const string interim = "HTTP/1.1 100 Continue\r\n\r\n";
+            var response = new byte[interim.Length];
+            await stream.ReadExactlyAsync(response, timeout.Token);
+            Assert.Equal(interim, Encoding.ASCII.GetString(response));
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(ToolCall[..10]));
         }
 
         await Eventually.TrueAsync(

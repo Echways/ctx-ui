@@ -30,6 +30,16 @@ public sealed partial class CliApiKeyTests : IDisposable
     }
 
     [Fact]
+    public async Task Permissions_are_validated_and_listed()
+    {
+        var result = await RunAsync("apikey", "add", "logs", "--permissions", "usage.log,usage.read");
+        Assert.Equal(0, result.Code);
+        Assert.Contains("usage.log,usage.read", (await RunAsync("apikey", "list")).Output);
+        foreach (var invalid in new[] { "usage", "usage.log,", "full,usage.log" })
+            Assert.NotEqual(0, (await RunAsync("apikey", "add", "invalid", "--permissions", invalid)).Code);
+    }
+
+    [Fact]
     public void Apikey_is_a_cli_command()
     {
         Assert.True(Cli.Handles(["apikey", "list"]));

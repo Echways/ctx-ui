@@ -1203,4 +1203,49 @@
   <data name="OpenInterval" xml:space="preserve">
     <value>Открыть интервал в журнале</value>
   </data>
+  <data name="GrantUsageLog" xml:space="preserve">
+    <value>Журнал запросов</value>
+  </data>
+  <data name="GrantUsageRead" xml:space="preserve">
+    <value>Обзор, метрики и итоги по дням</value>
+  </data>
+  <data name="GrantClientsRead" xml:space="preserve">
+    <value>Просмотр клиентов и привязок</value>
+  </data>
+  <data name="GrantClientsWrite" xml:space="preserve">
+    <value>Управление клиентами и отвязка аккаунтов</value>
+  </data>
+  <data name="GrantClientsSecrets" xml:space="preserve">
+    <value>Доступ к токенам и данным подключения</value>
+  </data>
+  <data name="GrantDevicesRead" xml:space="preserve">
+    <value>Просмотр устройств</value>
+  </data>
+  <data name="GrantDevicesWrite" xml:space="preserve">
+    <value>Отключение устройств</value>
+  </data>
+  <data name="GrantInboundsRead" xml:space="preserve">
+    <value>Просмотр входов и профилей</value>
+  </data>
+  <data name="GrantInboundsWrite" xml:space="preserve">
+    <value>Управление входами</value>
+  </data>
+  <data name="GrantOAuthRead" xml:space="preserve">
+    <value>Просмотр настроек OAuth</value>
+  </data>
+  <data name="GrantOAuthWrite" xml:space="preserve">
+    <value>Управление OAuth</value>
+  </data>
+  <data name="GrantExtensions" xml:space="preserve">
+    <value>Все методы API расширений</value>
+  </data>
+  <data name="KeyPermissions" xml:space="preserve">
+    <value>Разрешения</value>
+  </data>
+  <data name="GrantFull" xml:space="preserve">
+    <value>Полный доступ</value>
+  </data>
+  <data name="GrantHelp" xml:space="preserve">
+    <value>Права действуют для всех клиентов. Для создания клиентов, перевыпуска токенов и приглашений нужны управление клиентами и доступ к токенам.</value>
+  </data>
 </root>

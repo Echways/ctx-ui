@@ -24,6 +24,25 @@ A panel session does not open the API: browsers send the cookie with requests fr
 curl -H "Authorization: Bearer ctxk_..." https://mcp.example.com/<secret>/api/v1/clients
 ```
 
+## Permissions
+
+`ctx-ui apikey add bot --permissions usage.log,usage.read` allows reading the log and statistics for every client. In the panel, select grants with checkboxes. Omitting `--permissions` grants full access for compatibility. Existing keys retain full access.
+
+| Permission | Access |
+| --- | --- |
+| `usage.log` | Only the request log |
+| `usage.read` | Daily totals, overview and metrics |
+| `clients.read` | Clients and linked accounts |
+| `clients.write` | Manage clients and unlink accounts |
+| `clients.secrets` | Connection details including tokens |
+| `devices.read` / `devices.write` | List / disconnect devices |
+| `inbounds.read` / `inbounds.write` | Read inbounds and harnesses / change inbounds |
+| `oauth.read` / `oauth.write` | Read / change OAuth settings |
+| `extensions` | All operator extension endpoints, including writes |
+| `full` | All permissions, used alone |
+
+Issuing or reissuing client credentials and inviting clients require both `clients.write` and `clients.secrets`. Missing, unknown, or empty permission values are rejected. Insufficient grants return `403`. Reissue a key to change its grants.
+
 ## Resources
 
 | Resource | Methods |

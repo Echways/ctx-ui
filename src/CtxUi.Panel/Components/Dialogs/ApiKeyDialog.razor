@@ -11,6 +11,21 @@
         {
             <MudTextField @bind-Value="_name" Label="@PanelText.Title" Immediate="true" AutoFocus="true" Disabled="@_issuing"
                           HelperText="@PanelText.ApiKeyNameHelp"/>
+            <fieldset class="permissions" disabled="@_issuing">
+                <legend>@PanelText.KeyPermissions</legend>
+                <label><input type="checkbox" @bind="_full"/> @PanelText.GrantFull</label>
+                @if (!_full)
+                {
+                    @foreach (var permission in ApiPermissions.Choices)
+                    {
+                        <label>
+                            <input type="checkbox" @bind="_selected[permission]"/>
+                            @Label(permission)
+                        </label>
+                    }
+                    <p class="hint">@PanelText.GrantHelp</p>
+                }
+            </fieldset>
         }
         else
         {
@@ -33,6 +48,26 @@
 </Sheet>
 
 @code {
+    private bool _full;
+    private readonly Dictionary<string, bool> _selected = ApiPermissions.Choices.ToDictionary(value => value, _ => false);
+
+    private static string Label(string permission) => permission switch
+    {
+        ApiPermissions.UsageLog => PanelText.GrantUsageLog,
+        ApiPermissions.UsageRead => PanelText.GrantUsageRead,
+        ApiPermissions.ClientsRead => PanelText.GrantClientsRead,
+        ApiPermissions.ClientsWrite => PanelText.GrantClientsWrite,
+        ApiPermissions.ClientsSecrets => PanelText.GrantClientsSecrets,
+        ApiPermissions.DevicesRead => PanelText.GrantDevicesRead,
+        ApiPermissions.DevicesWrite => PanelText.GrantDevicesWrite,
+        ApiPermissions.InboundsRead => PanelText.GrantInboundsRead,
+        ApiPermissions.InboundsWrite => PanelText.GrantInboundsWrite,
+        ApiPermissions.OAuthRead => PanelText.GrantOAuthRead,
+        ApiPermissions.OAuthWrite => PanelText.GrantOAuthWrite,
+        ApiPermissions.Extensions => PanelText.GrantExtensions,
+        _ => permission
+    };
+
     private string? _error;
     private bool _issuing;
     private bool _focusResult;
@@ -67,7 +102,9 @@
         _error = null;
         try
         {
-            var issued = await Backend.ReadAsync(services => services.GetRequiredService<ApiKeyService>().AddAsync(_name));
+            var permissions = _full ? ApiPermissions.Full : string.Join(',', _selected.Where(pair => pair.Value).Select(pair => pair.Key));
+            var issued = await Backend.ReadAsync(services =>
+                services.GetRequiredService<ApiKeyService>().AddAsync(_name, permissions));
             if (_disposed)
                 return;
 

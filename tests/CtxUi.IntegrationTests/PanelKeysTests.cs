@@ -45,6 +45,7 @@ public class PanelKeysTests
 
         await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Выпустить ключ" }).ClickAsync();
         await Dialog(page).GetByLabel("Название").FillAsync("bot");
+        await Dialog(page).GetByLabel("Полный доступ").CheckAsync();
         await Dialog(page).GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Выпустить" }).ClickAsync();
         var key = (await Dialog(page).GetByLabel("Ключ", new LocatorGetByLabelOptions { Exact = true })
             .TextContentAsync())!;
@@ -61,6 +62,33 @@ public class PanelKeysTests
     }
 
     [Fact]
+    public async Task Panel_can_issue_a_log_only_key()
+    {
+        await using var gateway = await GatewayHost.StartAsync();
+        await using var session = await PanelSession.SignInAsync(gateway);
+        var page = await OpenKeysAsync(session);
+
+        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Выпустить ключ" }).ClickAsync();
+        await Dialog(page).GetByLabel("Название").FillAsync("bot");
+        await Dialog(page).GetByLabel("Журнал запросов").CheckAsync();
+        await Dialog(page).GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Выпустить" }).ClickAsync();
+        var key = (await Dialog(page).GetByLabel("Ключ", new LocatorGetByLabelOptions { Exact = true })
+            .TextContentAsync())!;
+        await Dialog(page).GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Закрыть" }).ClickAsync();
+        using var api = ApiClient.WithKey(gateway, key);
+        using var response = await api.GetAsync("api/v1/inbounds");
+
+        Assert.True(ApiKeySecret.IsWellFormed(key));
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await api.GetAsync("api/v1/usage/log")).StatusCode);
+        await Expect(page.GetByText("usage.log")).ToBeVisibleAsync();
+        await Expect(Dialog(page)).ToHaveCountAsync(0);
+        await Expect(page.GetByRole(AriaRole.Row).Filter(new LocatorFilterOptions { HasText = "bot" }))
+            .ToContainTextAsync(key[..11] + "…");
+        Assert.DoesNotContain(key, await page.ContentAsync());
+    }
+
+    [Fact]
     public async Task Mistake_in_the_name_is_explained_in_place()
     {
         await using var gateway = await GatewayHost.StartAsync();
@@ -69,6 +97,7 @@ public class PanelKeysTests
         await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Выпустить ключ" }).ClickAsync();
 
         await Dialog(page).GetByLabel("Название").FillAsync("мой бот");
+        await Dialog(page).GetByLabel("Полный доступ").CheckAsync();
         await Dialog(page).GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Выпустить" }).ClickAsync();
 
         await Expect(Dialog(page).GetByRole(AriaRole.Alert)).ToContainTextAsync("Название ключа «мой бот» недопустимо");

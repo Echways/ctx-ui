@@ -15,6 +15,8 @@ public sealed class ApiKeyAuthentication(
 {
     public const string SchemeName = "ApiKey";
 
+    internal const string PermissionClaim = "ctx-ui:permission";
+
     private const string Bearer = "Bearer ";
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -28,6 +30,8 @@ public sealed class ApiKeyAuthentication(
             return AuthenticateResult.Fail("API key did not match");
 
         var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, key.Name)], SchemeName);
+        foreach (var permission in key.Permissions.Split(','))
+            identity.AddClaim(new Claim(PermissionClaim, permission));
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));
     }
 

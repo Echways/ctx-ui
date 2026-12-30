@@ -41,6 +41,7 @@ else
                 <MudTableSortLabel T="ApiKey" SortBy="@(key => key.Name)">@PanelText.Title</MudTableSortLabel>
             </MudTh>
             <MudTh>@PanelText.Key</MudTh>
+            <MudTh>@PanelText.KeyPermissions</MudTh>
             <MudTh>
                 <MudTableSortLabel T="ApiKey" SortBy="@(key => key.CreatedAt)">@PanelText.IssuedColumn</MudTableSortLabel>
             </MudTh>
@@ -49,6 +50,9 @@ else
         <RowTemplate>
             <MudTd Class="name">@context.Name</MudTd>
             <MudTd DataLabel="@PanelText.Key"><code>@(context.SecretPrefix)…</code></MudTd>
+            <MudTd DataLabel="@PanelText.KeyPermissions">
+                @(context.Permissions == ApiPermissions.Full ? PanelText.GrantFull : context.Permissions.Replace(",", ", "))
+            </MudTd>
             <MudTd DataLabel="@PanelText.IssuedColumn">@Viewer.Day(context.CreatedAt)</MudTd>
             <MudTd Class="acts">
                 <MudMenu Label="⋯" AriaLabel="@string.Format(PanelText.MoreActions, context.Name)" Class="more" PopoverClass="row-actions-popover" ListClass="row-actions-list"

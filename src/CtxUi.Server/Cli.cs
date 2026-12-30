@@ -409,11 +409,13 @@ public static partial class Cli
         {
             var name = new Argument<string>("name") { Description = ServerText.ApiKeyNameArgument };
 
+            var permissions = new Option<string>("--permissions") { Description = ServerText.ApiKeyPermissions };
             return new Command("apikey", ServerText.ApiKeyCommand)
             {
-                Leaf("add", ServerText.ApiKeyAddCommand, [name], async (parse, services, ct) =>
+                Leaf("add", ServerText.ApiKeyAddCommand, [name, permissions], async (parse, services, ct) =>
                 {
-                    var issued = await services.GetRequiredService<ApiKeyService>().AddAsync(parse.GetValue(name)!, ct);
+                    var issued = await services.GetRequiredService<ApiKeyService>()
+                        .AddAsync(parse.GetValue(name)!, parse.GetValue(permissions) ?? ApiPermissions.Full, ct);
                     var panel = await PanelUrlAsync(services, await services.GetRequiredService<PanelSettings>().PathAsync(ct), ct);
                     output.WriteLine(string.Format(ServerText.ApiKeyIssued, issued.Key.Name));
                     output.WriteLine(string.Format(ServerText.ApiKeySecret, issued.Secret));
@@ -427,7 +429,7 @@ public static partial class Cli
                     var keys = await services.GetRequiredService<ApiKeyService>().ListAsync(ct);
                     foreach (var key in keys)
                         output.WriteLine(string.Format(ServerText.ApiKeyLine, key.Name, key.SecretPrefix,
-                            Date(key.CreatedAt, "yyyy-MM-dd")));
+                            Date(key.CreatedAt, "yyyy-MM-dd")) + $"  {key.Permissions}");
 
                     if (keys.Count == 0)
                         output.WriteLine(ServerText.NoApiKeys);

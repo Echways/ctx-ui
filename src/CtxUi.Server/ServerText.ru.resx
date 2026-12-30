@@ -728,4 +728,7 @@
     <value>Расширения не установлены</value>
   </data>
   <data name="HarnessOption" xml:space="preserve"><value>Идентификатор профиля подключения (по умолчанию default)</value></data>
+  <data name="ApiKeyPermissions" xml:space="preserve">
+    <value>Разрешения через запятую (по умолчанию full)</value>
+  </data>
 </root>

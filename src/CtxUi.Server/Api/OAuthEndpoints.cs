@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http.HttpResults;
+using CtxUi.Core.ApiKeys;
 using Microsoft.Extensions.Options;
 using CtxUi.Core;
 using CtxUi.Core.SignIn;
@@ -44,20 +45,26 @@ public static class OAuthEndpoints
     public static void MapOAuth(this RouteGroupBuilder api)
     {
         var oauth = api.MapGroup("/oauth").WithTags("oauth");
-        oauth.MapGet("/", GetAsync).WithSummary("Browser sign-in settings and providers; secrets are never returned");
-        oauth.MapPatch("/", ChangeAsync).WithSummary("Change the sign-in settings").WithDescription(
+        oauth.MapGet("/", GetAsync)
+            .Requires(ApiPermissions.OAuthRead).WithSummary("Browser sign-in settings and providers; secrets are never returned");
+        oauth.MapPatch("/", ChangeAsync)
+            .Requires(ApiPermissions.OAuthWrite).WithSummary("Change the sign-in settings").WithDescription(
             "A field left out is not changed. defaultMaxDevices: a number or none. Turning OAuth on needs a public address with https://.");
-        oauth.MapPut("/providers/{name}", PutProviderAsync).WithSummary("Set up a provider").WithDescription(
+        oauth.MapPut("/providers/{name}", PutProviderAsync)
+            .Requires(ApiPermissions.OAuthWrite).WithSummary("Set up a provider").WithDescription(
             "A field left out keeps its stored value; a new provider needs clientId and clientSecret. issuer and title are for oidc only.");
         oauth.MapPost("/providers/{name}/enable",
                 (string name, SignInSettingsService service, CancellationToken ct) =>
                     SwitchAsync(service, name, true, ct))
+            .Requires(ApiPermissions.OAuthWrite)
             .WithSummary("Enable a provider");
         oauth.MapPost("/providers/{name}/disable",
                 (string name, SignInSettingsService service, CancellationToken ct) =>
                     SwitchAsync(service, name, false, ct))
+            .Requires(ApiPermissions.OAuthWrite)
             .WithSummary("Disable a provider");
         oauth.MapDelete("/providers/{name}", RemoveProviderAsync)
+            .Requires(ApiPermissions.OAuthWrite)
             .WithSummary("Remove a provider and the accounts linked through it");
     }
 

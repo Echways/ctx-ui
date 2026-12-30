@@ -8,6 +8,40 @@ namespace CtxUi.IntegrationTests;
 
 public class ApiAccessTests
 {
+    [Fact]
+    public async Task Log_key_cannot_read_other_resources_or_change_clients()
+    {
+        await using var gateway = await SampleExtensionHost.StartAsync();
+        var key = await gateway.ChangeAsync(services =>
+            services.GetRequiredService<ApiKeyService>().AddAsync("journal", ApiPermissions.UsageLog));
+        using var api = ApiClient.WithKey(gateway, key.Secret);
+        Assert.Equal(HttpStatusCode.OK, (await api.GetAsync("api/v1/usage/log")).StatusCode);
+        foreach (var path in new[] { "usage/days", "clients", "oauth", "metrics", "inbounds", "harnesses" })
+            Assert.Equal(HttpStatusCode.Forbidden, (await api.GetAsync("api/v1/" + path)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await api.PostAsync("api/v1/clients", new { name = "blocked" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await api.GetAsync("extensions/sample/ping")).StatusCode);
+        var extension = await gateway.ChangeAsync(services =>
+            services.GetRequiredService<ApiKeyService>().AddAsync("addon", ApiPermissions.Extensions));
+        using var addon = ApiClient.WithKey(gateway, extension.Secret);
+        Assert.Equal(HttpStatusCode.OK, (await addon.GetAsync("extensions/sample/ping")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await addon.GetAsync("api/v1/usage/log")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Client_management_does_not_grant_token_access()
+    {
+        await using var gateway = await GatewayHost.StartAsync();
+        var key = await gateway.ChangeAsync(services =>
+            services.GetRequiredService<ApiKeyService>().AddAsync("manager", "clients.read,clients.write"));
+        using var api = ApiClient.WithKey(gateway, key.Secret);
+        var path = $"api/v1/clients/{Guid.NewGuid()}";
+        Assert.Equal(HttpStatusCode.OK, (await api.GetAsync("api/v1/clients")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await api.GetAsync(path + "/connection")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await api.GetAsync(path + "/devices")).StatusCode);
+        foreach (var target in new[] { "api/v1/clients", path + "/reissue", path + "/invite" })
+            Assert.Equal(HttpStatusCode.Forbidden, (await api.PostAsync(target, new { name = "blocked" })).StatusCode);
+    }
+
     [Theory]
     [InlineData("/api/v1/inbounds")]
     [InlineData("/swagger/index.html")]

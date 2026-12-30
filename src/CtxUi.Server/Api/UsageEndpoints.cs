@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http.HttpResults;
+using CtxUi.Core.ApiKeys;
 using CtxUi.Core;
 using CtxUi.Core.Clients;
 using CtxUi.Core.Inbounds;
@@ -26,14 +27,18 @@ public static class UsageEndpoints
 {
     public static void MapUsage(this RouteGroupBuilder api)
     {
-        api.MapGet("/overview", OverviewAsync).WithTags("usage")
+        api.MapGet("/overview", OverviewAsync)
+            .Requires(ApiPermissions.UsageRead).WithTags("usage")
             .WithSummary("Same as the Overview page: the last day and the last 7 days");
-        api.MapGet("/metrics", MetricsAsync).WithTags("usage")
+        api.MapGet("/metrics", MetricsAsync)
+            .Requires(ApiPermissions.UsageRead).WithTags("usage")
             .WithSummary(
                 "Metrics of a period, optionally narrowed to a client, an inbound and a tool; days are 1, 7, 30 or 90 within the log retention, 7 by default");
         var usage = api.MapGroup("/usage").WithTags("usage");
-        usage.MapGet("/days", DaysAsync).WithSummary("Daily totals, UTC; days from 1 to 3650, 7 by default");
-        usage.MapGet("/log", LogAsync).WithSummary("Recent calls, newest first; limit from 1 to 1000, 50 by default");
+        usage.MapGet("/days", DaysAsync)
+            .Requires(ApiPermissions.UsageRead).WithSummary("Daily totals, UTC; days from 1 to 3650, 7 by default");
+        usage.MapGet("/log", LogAsync)
+            .Requires(ApiPermissions.UsageLog).WithSummary("Recent calls, newest first; limit from 1 to 1000, 50 by default");
     }
 
     private static async Task<Ok<Overview>> OverviewAsync(OverviewService overview, CancellationToken ct)

@@ -1,0 +1,26 @@
+.permissions {
+    display: grid;
+    gap: .45rem;
+    margin: 1rem 0 0;
+    border: 0;
+    padding: 0;
+    min-width: 0;
+}
+
+.permissions legend {
+    font-weight: 600;
+    margin-bottom: .5rem;
+}
+
+.permissions label {
+    display: flex;
+    align-items: baseline;
+    gap: .6rem;
+    cursor: pointer;
+}
+
+.permissions input {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+}

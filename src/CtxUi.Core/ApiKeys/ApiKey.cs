@@ -7,5 +7,6 @@ public sealed class ApiKey
     public required string NameKey { get; set; }
     public required string SecretHash { get; set; }
     public required string SecretPrefix { get; set; }
+    public required string Permissions { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }

@@ -117,8 +117,8 @@ Both accept `--client <name>`. Times are UTC. Data reaches the database every `F
 
 | Command | Effect |
 | ------- | ------ |
-| `apikey add <name>` | Issue a REST API key; prints it once with the API and Swagger addresses. |
-| `apikey list` | Name, key prefix, issue date. |
+| `apikey add <name> [--permissions LIST]` | Issue a REST API key; prints it once with the API and Swagger addresses. |
+| `apikey list` | Name, key prefix, issue date, [permissions](api.md#permissions). |
 | `apikey remove <name>` | Revoke; requests with the key get 401 at once. |
 
 Name: 1 to 64 characters, `A-Z a-z 0-9 . _ -`. See [REST API](api.md).

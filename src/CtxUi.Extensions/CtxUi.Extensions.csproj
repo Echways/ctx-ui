@@ -10,6 +10,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App"/>
     <PackageReference Include="Enfilade"/>
     <PackageReference Include="MudBlazor"/>
+    <PackageReference Include="Microsoft.Extensions.Validation"/>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite"/>
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all"/>
     <AdditionalFiles Include="PublicAPI.Shipped.txt"/>
@@ -19,5 +20,12 @@
     <InternalsVisibleTo Include="ctx-ui"/>
     <None Include="buildTransitive/*" Pack="true" PackagePath="buildTransitive"/>
   </ItemGroup>
+
+  <!-- Keep the central pin in the NuGet dependency graph for consumers outside this repository. -->
+  <Target Name="KeepValidationDependency" AfterTargets="AddPrunePackageReferences">
+    <ItemGroup>
+      <PrunePackageReference Remove="Microsoft.Extensions.Validation"/>
+    </ItemGroup>
+  </Target>
 
 </Project>

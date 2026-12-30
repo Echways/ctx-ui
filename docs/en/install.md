@@ -287,10 +287,18 @@ sudo ctx-ui backup "$backup"
 Docker, in the `ctx-ui` directory:
 
 ```bash
-backup=backup-$(date +%F)
-docker compose exec ctx-ui ctx-ui backup /data/$backup
-docker compose cp ctx-ui:/data/$backup ./$backup
-docker compose exec ctx-ui rm -r /data/$backup
+(
+    set -eu
+    umask 077
+    backup=$(mktemp -d ./backup-XXXXXXXX)
+    remote=/data/${backup##*/}
+    docker compose exec -T ctx-ui ctx-ui backup "$remote"
+    docker compose cp "ctx-ui:$remote/." "$backup/"
+    test -s "$backup/ctx-ui.db"
+    test -d "$backup/keys"
+    docker compose exec -T ctx-ui rm -r -- "$remote"
+    echo "$backup"
+)
 ```
 
 Keep the settings file (`ctx-ui.env` or `.env`) next to the copy.
@@ -299,25 +307,91 @@ The copy also holds installed [panel extensions](extensions.md) and their data.
 
 ### Restore
 
-Stop the service, replace everything in the data directory with the copy,
-give it back to the service user, start the service. Remove the old
-`ctx-ui.db-wal` and `ctx-ui.db-shm` along with the rest.
-
-Binary:
-
-```bash
-sudo systemctl stop ctx-ui
-sudo find /var/lib/ctx-ui -mindepth 1 -delete
-sudo cp -r /var/backups/ctx-ui-2026-10-21/. /var/lib/ctx-ui/
-sudo chown -R ctx-ui:ctx-ui /var/lib/ctx-ui
-sudo systemctl start ctx-ui
-```
-
-Docker, in the `ctx-ui` directory:
+Use a trusted, completed backup and the matching settings. Run the Bash
+blocks in the same shell. Set `backup` to an absolute path. Use root for
+systemd. The checks require sqlite3 and cannot verify that keys decrypt
+the stored secrets. Test sign-in and access to saved credentials before
+removing previous data.
 
 ```bash
-docker compose stop ctx-ui
-docker run --rm -v ctx-ui_ctx-ui-data:/data -v "$PWD/backup-2026-10-21:/restore:ro" alpine \
-    sh -c 'find /data -mindepth 1 -delete && cp -r /restore/. /data/ && chown -R 1654:1654 /data'
-docker compose start ctx-ui
+backup=/absolute/path/to/backup
+check_copy() {
+    local dir=$1 entry
+    test -d "$dir" && test -s "$dir/ctx-ui.db" && test -d "$dir/keys" || return 1
+    entry=$(find "$dir" ! -type d ! -type f -print -quit) || return 1
+    test -z "$entry" || return 1
+    entry=$(find "$dir/keys" -maxdepth 1 -name 'key-*.xml' -size +0c -print -quit) || return 1
+    test -n "$entry" || return 1
+    for suffix in -wal -shm -journal; do
+        test ! -e "$dir/ctx-ui.db$suffix" || return 1
+    done
+    test "$(sqlite3 -readonly "$dir/ctx-ui.db" 'PRAGMA integrity_check')" = ok
+}
 ```
+
+For systemd the data directory must be movable. To roll back, stop the
+service, move the restored directory aside and rename the printed
+`previous` directory back to `/var/lib/ctx-ui` before restarting.
+
+```bash
+(
+    set -eu
+    check_copy "$backup"
+    live=/var/lib/ctx-ui
+    test -d "$live"
+    test ! -L "$live"
+    work=$(mktemp -d /var/lib/ctx-ui.restore.XXXXXXXX)
+    cp -a -- "$backup" "$work/stage"
+    check_copy "$work/stage"
+    chown -R ctx-ui:ctx-ui "$work/stage"
+    chmod 700 "$work/stage"
+    echo "$work/previous"
+    systemctl stop ctx-ui
+    mv -T "$live" "$work/previous"
+    if ! mv -T "$work/stage" "$live"; then
+        mv -T "$work/previous" "$live"
+        systemctl start ctx-ui
+        exit 1
+    fi
+    systemctl start ctx-ui
+)
+```
+
+For Docker run from the project directory with a local daemon. Use the same
+Compose file and project name as the running installation. This example uses
+bundled Caddy. For an external proxy use `compose.external-proxy.yaml`.
+The original volume stays attached to the original configuration.
+
+```bash
+(
+    set -eu
+    base=(docker compose -f compose.yaml)
+    check_copy "$backup"
+    volume=$(docker volume create)
+    docker run --rm --mount "type=bind,src=$backup,dst=/from,readonly" \
+        --mount "type=volume,src=$volume,dst=/to,volume-nocopy" alpine sh -ec '
+        cp -a /from/. /to/
+        test -s /to/ctx-ui.db
+        test -d /to/keys
+        chown -R 1654:1654 /to
+        chmod 700 /to'
+    override=$(mktemp "$PWD/compose.restore.XXXXXXXX.yaml")
+    cat > "$override" <<EOF
+services:
+  ctx-ui:
+    volumes:
+      - restored:/data
+volumes:
+  restored:
+    external: true
+    name: $volume
+EOF
+    echo "$override"
+    "${base[@]}" -f "$override" config -q
+    "${base[@]}" -f "$override" up -d --no-deps --force-recreate --wait ctx-ui
+)
+```
+
+Keep the printed override file and append `-f <override>` after the base file
+for every subsequent Compose command. To roll back, repeat the final
+`up` command with only the original Compose file and settings.

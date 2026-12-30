@@ -296,10 +296,18 @@ sudo ctx-ui backup "$backup"
 Docker, в каталоге `ctx-ui`:
 
 ```bash
-backup=backup-$(date +%F)
-docker compose exec ctx-ui ctx-ui backup /data/$backup
-docker compose cp ctx-ui:/data/$backup ./$backup
-docker compose exec ctx-ui rm -r /data/$backup
+(
+    set -eu
+    umask 077
+    backup=$(mktemp -d ./backup-XXXXXXXX)
+    remote=/data/${backup##*/}
+    docker compose exec -T ctx-ui ctx-ui backup "$remote"
+    docker compose cp "ctx-ui:$remote/." "$backup/"
+    test -s "$backup/ctx-ui.db"
+    test -d "$backup/keys"
+    docker compose exec -T ctx-ui rm -r -- "$remote"
+    echo "$backup"
+)
 ```
 
 Файл настроек (`ctx-ui.env` или `.env`) хранится рядом с копией.
@@ -308,25 +316,91 @@ docker compose exec ctx-ui rm -r /data/$backup
 
 ### Восстановление
 
-Остановить сервис, заменить всё содержимое каталога данных копией, вернуть
-владельца, запустить сервис. Старые `ctx-ui.db-wal` и `ctx-ui.db-shm`
-удаляются вместе с остальным.
-
-Бинарник:
-
-```bash
-sudo systemctl stop ctx-ui
-sudo find /var/lib/ctx-ui -mindepth 1 -delete
-sudo cp -r /var/backups/ctx-ui-2026-10-21/. /var/lib/ctx-ui/
-sudo chown -R ctx-ui:ctx-ui /var/lib/ctx-ui
-sudo systemctl start ctx-ui
-```
-
-Docker, в каталоге `ctx-ui`:
+Используйте завершённую копию из доверенного источника и соответствующие
+настройки. Выполняйте блоки Bash в одной оболочке. Задайте абсолютный путь
+в `backup`. Для systemd работайте от root. Проверки требуют sqlite3.
+Они не подтверждают, что ключи расшифруют секреты. Перед удалением старых
+данных проверьте вход и доступ к сохранённым учётным данным.
 
 ```bash
-docker compose stop ctx-ui
-docker run --rm -v ctx-ui_ctx-ui-data:/data -v "$PWD/backup-2026-10-21:/restore:ro" alpine \
-    sh -c 'find /data -mindepth 1 -delete && cp -r /restore/. /data/ && chown -R 1654:1654 /data'
-docker compose start ctx-ui
+backup=/absolute/path/to/backup
+check_copy() {
+    local dir=$1 entry
+    test -d "$dir" && test -s "$dir/ctx-ui.db" && test -d "$dir/keys" || return 1
+    entry=$(find "$dir" ! -type d ! -type f -print -quit) || return 1
+    test -z "$entry" || return 1
+    entry=$(find "$dir/keys" -maxdepth 1 -name 'key-*.xml' -size +0c -print -quit) || return 1
+    test -n "$entry" || return 1
+    for suffix in -wal -shm -journal; do
+        test ! -e "$dir/ctx-ui.db$suffix" || return 1
+    done
+    test "$(sqlite3 -readonly "$dir/ctx-ui.db" 'PRAGMA integrity_check')" = ok
+}
 ```
+
+Для systemd каталог данных должен допускать переименование. Для отката
+остановите сервис, переместите восстановленный каталог в сторону, верните
+напечатанный каталог `previous` на место `/var/lib/ctx-ui` и запустите сервис.
+
+```bash
+(
+    set -eu
+    check_copy "$backup"
+    live=/var/lib/ctx-ui
+    test -d "$live"
+    test ! -L "$live"
+    work=$(mktemp -d /var/lib/ctx-ui.restore.XXXXXXXX)
+    cp -a -- "$backup" "$work/stage"
+    check_copy "$work/stage"
+    chown -R ctx-ui:ctx-ui "$work/stage"
+    chmod 700 "$work/stage"
+    echo "$work/previous"
+    systemctl stop ctx-ui
+    mv -T "$live" "$work/previous"
+    if ! mv -T "$work/stage" "$live"; then
+        mv -T "$work/previous" "$live"
+        systemctl start ctx-ui
+        exit 1
+    fi
+    systemctl start ctx-ui
+)
+```
+
+Для Docker работайте из каталога проекта с локальным демоном. Используйте
+файл Compose и имя проекта действующей установки. В примере используется
+встроенный Caddy. Для внешнего прокси укажите `compose.external-proxy.yaml`.
+Исходный том остаётся в исходной конфигурации.
+
+```bash
+(
+    set -eu
+    base=(docker compose -f compose.yaml)
+    check_copy "$backup"
+    volume=$(docker volume create)
+    docker run --rm --mount "type=bind,src=$backup,dst=/from,readonly" \
+        --mount "type=volume,src=$volume,dst=/to,volume-nocopy" alpine sh -ec '
+        cp -a /from/. /to/
+        test -s /to/ctx-ui.db
+        test -d /to/keys
+        chown -R 1654:1654 /to
+        chmod 700 /to'
+    override=$(mktemp "$PWD/compose.restore.XXXXXXXX.yaml")
+    cat > "$override" <<EOF
+services:
+  ctx-ui:
+    volumes:
+      - restored:/data
+volumes:
+  restored:
+    external: true
+    name: $volume
+EOF
+    echo "$override"
+    "${base[@]}" -f "$override" config -q
+    "${base[@]}" -f "$override" up -d --no-deps --force-recreate --wait ctx-ui
+)
+```
+
+Сохраните напечатанный файл и добавляйте `-f <путь к файлу>` после основного
+файла во всех последующих командах Compose. Для отката повторите последнюю
+команду `up` только с исходным файлом Compose и прежними настройками.

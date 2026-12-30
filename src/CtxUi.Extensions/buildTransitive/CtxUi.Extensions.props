@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <EnableDynamicLoading>true</EnableDynamicLoading>
-    <CtxUiExtensionApi>3.1</CtxUiExtensionApi>
+    <CtxUiExtensionApi>3.2</CtxUiExtensionApi>
   </PropertyGroup>
 
 </Project>

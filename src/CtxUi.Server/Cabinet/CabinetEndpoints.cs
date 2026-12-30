@@ -100,7 +100,12 @@ internal static class CabinetEndpoints
             Days = days.Where(day => day.Day <= today),
             Requests = requests.Select(row => new
             {
-                row.At, row.Method, row.Tool, row.DurationMs, row.Outcome, row.Status
+                row.At,
+                row.Method,
+                row.Tool,
+                row.DurationMs,
+                row.Outcome,
+                row.Status
             }),
             Devices = await devices.ListActiveAsync(id, ct)
         });

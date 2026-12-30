@@ -28,6 +28,7 @@ stack_project=""
 stack_dir=""
 stack_files=()
 fresh=0
+compose_attempted=0
 previous_extension=""
 undo=()
 
@@ -135,6 +136,7 @@ panel_candidates() {
 detect_install() {
     local candidates files panel_container state=running
     if [ -f "$unit" ]; then
+        [ ! -L "$builder_home" ] || fail "refusing to use symbolic link $builder_home"
         mode=systemd
         return 0
     fi
@@ -432,19 +434,16 @@ restore_files() {
 }
 
 undo_systemd() {
+    if [ "$compose_attempted" -eq 1 ] && [ ! -f "$work/rollback/$compose_asset" ]; then
+        builder_compose down > /dev/null || return 1
+    fi
+    restore_files "$env_file" "$builder_home/.env" "$builder_home/$compose_asset" || return 1
     if [ "$fresh" -eq 1 ]; then
-        if [ -f "$builder_home/$compose_asset" ] && [ -f "$builder_home/.env" ]; then
-            builder_compose down > /dev/null || return 1
-        fi
-        restore_files "$env_file" || return 1
-        rm -rf "${builder_home:?}"
-    else
-        restore_files "$env_file" "$builder_home/.env" "$builder_home/$compose_asset" || return 1
-        if [ -f "$builder_home/$compose_asset" ]; then
-            builder_compose up -d > /dev/null || return 1
-            wait_for 90 runner_answers "http://127.0.0.1:$control_port" \
-                "$(read_value "$builder_home/.env" CTXB_RUNNER_TOKEN)" "$(read_value "$builder_home/.env" CTXB_VERSION)"
-        fi
+        rmdir "$builder_home"
+    elif [ "$compose_attempted" -eq 1 ] && [ -f "$builder_home/$compose_asset" ]; then
+        builder_compose up -d > /dev/null || return 1
+        wait_for 90 runner_answers "http://127.0.0.1:$control_port" \
+            "$(read_value "$builder_home/.env" CTXB_RUNNER_TOKEN)" "$(read_value "$builder_home/.env" CTXB_VERSION)"
     fi
 }
 
@@ -467,6 +466,7 @@ install_systemd() {
     )
     write_value "$builder_home/.env" CTXB_VERSION "$version"
     write_value "$builder_home/.env" CTXB_RUNNER_TOKEN "$token"
+    compose_attempted=1
     builder_compose up -d > /dev/null
     wait_for_runner "http://127.0.0.1:$control_port" "$token" "$version"
 
@@ -579,7 +579,10 @@ remove_systemd() {
     delete_value "$env_file" "${setting_prefix}RunnerUrl"
     delete_value "$env_file" "${setting_prefix}RunnerIngressUrl"
     delete_value "$env_file" "${setting_prefix}RunnerToken"
-    rm -rf "$builder_home"
+    if [ -d "$builder_home" ]; then
+        rm -f "$builder_home/.env" "$builder_home/$compose_asset"
+        rmdir --ignore-fail-on-non-empty "$builder_home"
+    fi
     systemctl restart ctx-ui
     wait_for 30 panel_answers || fail "ctx-ui did not answer at $(panel_url) within 30 seconds"
 }

@@ -65,7 +65,13 @@ public static class ContainerTemplate
 
     public static string NetworkName(Guid id, NetworkAccess access)
     {
-        return $"{Prefix(id)}-{(access == NetworkAccess.InternetOnly ? "internet" : "full")}";
+        var suffix = access switch
+        {
+            NetworkAccess.InternetOnly => "internet",
+            NetworkAccess.FullNetwork => "full",
+            _ => throw new ArgumentOutOfRangeException(nameof(access))
+        };
+        return $"{Prefix(id)}-{suffix}";
     }
 
     public static CreateContainerParameters Server(Guid id, int release, string environmentHash, ServerSpec spec,

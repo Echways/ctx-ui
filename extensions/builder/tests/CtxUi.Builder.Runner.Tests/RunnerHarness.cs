@@ -197,9 +197,11 @@ internal sealed class RunnerHarness : IAsyncDisposable
                 await app.StartAsync();
                 return new RunnerHarness(app, docker, probe, time, ports);
             }
-            catch (IOException) when (attempt < PortAttempts)
+            catch (Exception failure)
             {
                 await app.DisposeAsync();
+                if (failure is not IOException || attempt >= PortAttempts)
+                    throw;
             }
         }
     }

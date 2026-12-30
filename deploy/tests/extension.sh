@@ -95,7 +95,7 @@ cat > "$work/foo/nuget.config" <<XML
 XML
 (cd "$work/foo" && dotnet new ctxui-extension -n Foo --id foo --debug:custom-hive "$hive" > /dev/null)
 export NUGET_PACKAGES="$work/nuget"
-dotnet publish "$work/foo/Foo" -c Release > "$work/publish.log" || { cat "$work/publish.log"; exit 1; }
+dotnet publish "$work/foo/Foo" -c Release -warnaserror:NU1903 > "$work/publish.log" || { cat "$work/publish.log"; exit 1; }
 check "the license stands at the project root" [ -f "$work/foo/Foo/LICENSE" ]
 check "the project ignores build output" [ -f "$work/foo/Foo/.gitignore" ]
 archive="$(find "$work/foo/Foo/bin/Release" -name 'foo-1.0.0.zip')"

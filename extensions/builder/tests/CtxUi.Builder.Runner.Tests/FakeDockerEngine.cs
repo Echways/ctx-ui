@@ -30,7 +30,7 @@ internal sealed class FakeDockerEngine : IDockerEngine
     private readonly Dictionary<string, NetworksCreateParameters> _networks = new(StringComparer.Ordinal);
     private readonly HashSet<(string Network, string Container)> _attachments = [];
     private readonly HashSet<string> _completedEnvironments = new(StringComparer.Ordinal);
-    private readonly List<string> _created = [];
+    private readonly List<CreateContainerParameters> _created = [];
     private readonly List<string> _removedNetworks = [];
     private readonly List<Extraction> _extractions = [];
 
@@ -50,7 +50,9 @@ internal sealed class FakeDockerEngine : IDockerEngine
     public HashSet<string> SystemContainers { get; } = new(StringComparer.Ordinal) { "egress", "runner-self" };
     public IReadOnlyList<string> Subnets { get; set; } = [];
 
-    public IReadOnlyList<string> Created
+    public IReadOnlyList<string> Created => CreationHistory.Select(container => container.Name).ToList();
+
+    public IReadOnlyList<CreateContainerParameters> CreationHistory
     {
         get
         {
@@ -207,7 +209,7 @@ internal sealed class FakeDockerEngine : IDockerEngine
                 throw new InvalidOperationException($"Name in use: {parameters.Name}");
 
             _containers[parameters.Name] = new FakeContainer(parameters);
-            _created.Add(parameters.Name);
+            _created.Add(parameters);
         }
 
         await CompleteCreateAsync(parameters.Name, ct);

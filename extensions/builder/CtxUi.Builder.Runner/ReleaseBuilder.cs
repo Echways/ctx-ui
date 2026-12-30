@@ -23,6 +23,7 @@ public sealed class ReleaseBuilder(
         ReleaseRecord release;
         lock (server.Sync)
         {
+            server.RequireWritable();
             spec = server.Spec ?? throw RunnerRequestException.SpecMissing(id);
             if (server.BuildingRelease is { } running)
                 throw RunnerRequestException.Conflict(
@@ -35,9 +36,8 @@ public sealed class ReleaseBuilder(
             release = new ReleaseRecord(number, ReleaseState.Building);
             server.Releases[number] = release;
             server.BuildingRelease = number;
+            server.Track(RunAsync(server, release, spec, archive));
         }
-
-        server.Track(RunAsync(server, release, spec, archive));
     }
 
     private async Task RunAsync(ServerRecord server, ReleaseRecord release, ServerSpec spec, byte[] archive)

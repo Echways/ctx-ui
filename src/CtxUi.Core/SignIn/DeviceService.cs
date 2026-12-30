@@ -5,6 +5,8 @@ namespace CtxUi.Core.SignIn;
 
 public sealed record DeviceSeen(string Name, string Ip, string SignedInWith);
 
+public sealed record ActiveDevice(string Name, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt);
+
 public sealed record DeviceAdmission(Device? Device, IReadOnlyList<Device> Active);
 
 public sealed class DeviceService(CtxUiDbContext db, TimeProvider clock)
@@ -77,6 +79,15 @@ public sealed class DeviceService(CtxUiDbContext db, TimeProvider clock)
             .Where(device =>
                 device.ClientId == clientId && (device.RevokedAt == null || device.RevokedAt >= revokedSince))
             .OrderByDescending(device => device.CreatedAt).ThenBy(device => device.Id)
+            .ToListAsync(ct);
+    }
+
+    public async Task<List<ActiveDevice>> ListActiveAsync(Guid clientId, CancellationToken ct = default)
+    {
+        return await ActiveOf(clientId, await IdleCutoffAsync(ct))
+            .OrderByDescending(device => device.LastUsedAt ?? device.CreatedAt)
+            .ThenBy(device => device.Id)
+            .Select(device => new ActiveDevice(device.Name, device.CreatedAt, device.LastUsedAt))
             .ToListAsync(ct);
     }
 

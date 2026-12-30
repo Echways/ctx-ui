@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using CtxUi.Core.Clients;
 using CtxUi.Core.Data;
+using CtxUi.Core.SignIn;
+using CtxUi.Core.Usage;
 using CtxUi.Extensions;
 using CtxUi.Gateway;
 using CtxUi.Server.Extensions;
@@ -69,6 +71,7 @@ internal static class CabinetEndpoints
             .AddEndpointFilter(AuthorizeClientAsync);
         client.MapGet("", (HttpContext http) => Results.LocalRedirect(http.Request.PathBase + ProfilePath));
         client.MapGet("/profile", (HttpContext http) => Results.Ok(Context(http).Profile));
+        client.MapGet("/activity", ActivityAsync);
 
         foreach (var extension in extensions.Loaded)
         {
@@ -83,6 +86,29 @@ internal static class CabinetEndpoints
                 throw ExtensionPipeline.Failed(extension.Manifest.Id, failure);
             }
         }
+    }
+
+    private static async Task<IResult> ActivityAsync(HttpContext http, UsageStore usage, DeviceService devices,
+        TimeProvider clock, CancellationToken ct)
+    {
+        var id = Context(http).Profile.Id;
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var days = await usage.DailyAsync(id, today.AddDays(-6), ct);
+        var requests = await usage.RecentAsync(id, 50, ct);
+        return Results.Ok(new
+        {
+            Days = days.Where(day => day.Day <= today),
+            Requests = requests.Select(row => new
+            {
+                row.At,
+                row.Method,
+                row.Tool,
+                row.DurationMs,
+                row.Outcome,
+                row.Status
+            }),
+            Devices = await devices.ListActiveAsync(id, ct)
+        });
     }
 
     private static IResult Login(HttpContext http, string? returnUrl)

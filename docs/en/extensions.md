@@ -327,6 +327,7 @@ and quota-exhausted states.
 - `GET /cabinet/profile` returns the client profile for the authenticated
   identity, with the name, UUID, access status, limits, and read-only usage
   for the current quota period.
+- `GET /cabinet/activity` returns the last 50 logged calls (`requests`), daily totals for the last seven UTC dates with activity (`days`), and active devices (`devices`). All identities bound to a client share its history. Client selection comes from the live binding. Arguments, results, IP addresses and device IDs are omitted.
 - `GET /cabinet/antiforgery` issues a token for cabinet POST requests.
   Send `requestToken` in the `headerName` header or `formFieldName` form field.
 - `POST /cabinet/logout` ends the local cabinet session. It requires the

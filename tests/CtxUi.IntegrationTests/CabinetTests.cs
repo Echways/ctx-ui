@@ -3,6 +3,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
+using CtxUi.Core.SignIn;
+using CtxUi.Core.Usage;
 using CtxUi.Extensions;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
@@ -37,7 +40,7 @@ public class CabinetTests
                 options => options.BackchannelHttpHandler = Handler(certificate));
         });
         await using var upstream = await FakeUpstream.StartAsync();
-        await gateway.AddInboundAsync("echo", upstream.McpUrl);
+        var inbound = await gateway.AddInboundAsync("echo", upstream.McpUrl);
         var first = await gateway.AddClientAsync("First account", ["echo"]);
         var second = await gateway.AddClientAsync("Second account", ["echo"]);
         var admin = await gateway.AddAdminAsync();
@@ -63,6 +66,33 @@ public class CabinetTests
         Assert.Equal(second.Client.Id, (await browserB.GetFromJsonAsync<CabinetProfile>("/cabinet/profile"))!.Id);
         await ExpectStatus(browserA.GetAsync($"/cabinet/profile/{second.Client.Id}"), HttpStatusCode.NotFound);
 
+        await gateway.ArrangeAsync(async services =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            await services.GetRequiredService<UsageStore>().AppendAsync(
+            [
+                new(first.Client.Id, inbound.Id, now, "tools/call", "lookup", 12, UsageOutcome.ToolSucceeded),
+                new(second.Client.Id, inbound.Id, now, "tools/call", "private", 15, UsageOutcome.ToolError)
+            ]);
+            var devices = services.GetRequiredService<DeviceService>();
+            await devices.AdmitAsync(first.Client.Id, "first", new("Laptop", "192.0.2.1", "key"));
+            await devices.AdmitAsync(second.Client.Id, "second", new("Phone", "192.0.2.2", "key"));
+        });
+        using var response = await browserA.GetAsync($"/cabinet/activity?clientId={second.Client.Id}");
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var activity = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var requestRow = Assert.Single(activity.GetProperty("requests").EnumerateArray());
+        Assert.Equal("lookup", requestRow.GetProperty("tool").GetString());
+        Assert.Equal("ToolSucceeded", requestRow.GetProperty("outcome").GetString());
+        Assert.False(requestRow.TryGetProperty("clientId", out _));
+        Assert.False(requestRow.TryGetProperty("inboundId", out _));
+        var device = Assert.Single(activity.GetProperty("devices").EnumerateArray());
+        Assert.Equal("Laptop", device.GetProperty("name").GetString());
+        Assert.False(device.TryGetProperty("signInIp", out _));
+        Assert.False(device.TryGetProperty("id", out _));
+        var day = Assert.Single(activity.GetProperty("days").EnumerateArray());
+        Assert.Equal(1, day.GetProperty("calls").GetInt32());
+
         var panel = "/" + gateway.PanelPath;
         var ticket = Assert.Single(cabinetCookies.GetCookies(new Uri(gateway.BaseUrl + page)).Cast<System.Net.Cookie>(),
             cookie => cookie.Name == "__Secure-CtxUi.Cabinet");
@@ -87,6 +117,7 @@ public class CabinetTests
                 ["Input.Password"] = admin.Password,
                 ["__RequestVerificationToken"] = token
             })), HttpStatusCode.Redirect);
+        await ExpectStatus(operatorBrowser.GetAsync("/cabinet/activity"), HttpStatusCode.Unauthorized);
         await ExpectStatus(operatorBrowser.GetAsync(page), HttpStatusCode.Unauthorized);
         await ExpectStatus(operatorBrowser.GetAsync(panel + "/extensions/sample/ping"), HttpStatusCode.OK);
 
@@ -113,6 +144,7 @@ public class CabinetTests
         await action.ClickAsync();
         await Assertions.Expect(tab.Locator("#access-result")).ToHaveTextAsync("403");
         await ExpectStatus(browserA.GetAsync(page), HttpStatusCode.Forbidden);
+        await ExpectStatus(browserA.GetAsync("/cabinet/activity"), HttpStatusCode.Forbidden);
         await ExpectStatus(browserB.GetAsync(page), HttpStatusCode.OK);
         await ExpectStatus(operatorBrowser.GetAsync(panel + "/"), HttpStatusCode.OK);
 

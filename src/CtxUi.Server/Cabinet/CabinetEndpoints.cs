@@ -105,6 +105,18 @@ internal static class CabinetEndpoints
             return Results.BadRequest();
 
         await http.SignOutAsync(CabinetSession.Scheme);
+        // A 204 response to a form submission leaves the private page on screen.
+        if (http.Request.Query["confirm"] == "true")
+            return Results.Content("""
+                <!doctype html>
+                <html lang="en">
+                <meta charset="utf-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1">
+                <title>Signed out</title>
+                <h1>Signed out</h1>
+                </html>
+                """, "text/html");
+
         return Results.NoContent();
     }
 

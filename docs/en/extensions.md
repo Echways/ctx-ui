@@ -330,7 +330,10 @@ and quota-exhausted states.
 - `GET /cabinet/antiforgery` issues a token for cabinet POST requests.
   Send `requestToken` in the `headerName` header or `formFieldName` form field.
 - `POST /cabinet/logout` ends the local cabinet session. It requires the
-  antiforgery token and works after binding revocation.
+  antiforgery token and works after binding revocation. The default response
+  is `204` and keeps the current page. Native forms can use
+  `POST /cabinet/logout?confirm=true` to replace the page with an HTML
+  confirmation (`200`).
 
 ## Testing
 

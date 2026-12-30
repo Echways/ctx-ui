@@ -120,6 +120,17 @@ public class CabinetTests
         await ExpectStatus(browserA.PostAsync("/cabinet/logout", null), HttpStatusCode.BadRequest);
         await ExpectStatus(PostAsync(browserA, "/cabinet/logout", csrf!), HttpStatusCode.NoContent);
         await ExpectStatus(browserA.GetAsync(page), HttpStatusCode.Unauthorized);
+
+        const string formLogout = "/cabinet/logout?confirm=true";
+        await ExpectStatus(browserB.PostAsync(formLogout, null), HttpStatusCode.BadRequest);
+        var formToken = await browserB.GetFromJsonAsync<CsrfToken>("/cabinet/antiforgery");
+        using var confirmation = await browserB.PostAsync(formLogout, new FormUrlEncodedContent(
+            new Dictionary<string, string> { [formToken!.FormFieldName] = formToken.RequestToken }));
+        Assert.Equal(HttpStatusCode.OK, confirmation.StatusCode);
+        Assert.True(confirmation.Headers.CacheControl?.NoStore);
+        Assert.Equal("text/html", confirmation.Content.Headers.ContentType?.MediaType);
+        Assert.Contains("<h1>Signed out</h1>", await confirmation.Content.ReadAsStringAsync());
+        await ExpectStatus(browserB.GetAsync(page), HttpStatusCode.Unauthorized);
     }
 
     private static HttpClientHandler Handler(X509Certificate2 certificate, CookieContainer? cookies = null) => new()
@@ -161,7 +172,7 @@ public class CabinetTests
         Assert.Equal(status, response.StatusCode);
     }
 
-    private sealed record CsrfToken(string HeaderName, string RequestToken);
+    private sealed record CsrfToken(string HeaderName, string FormFieldName, string RequestToken);
 
     private sealed class Binding : ICabinetBinding
     {

@@ -122,6 +122,17 @@ public sealed class ServerRecord(Guid id, CancellationToken stopping)
     public object Sync { get; } = new();
     public SemaphoreSlim Operations { get; } = new(1, 1);
     public CancellationTokenSource Lifetime { get; } = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+    public bool Deleting { get; set; }
+    public bool Pruning { get; set; }
+
+    public void RequireWritable()
+    {
+        if (Deleting)
+            throw RunnerRequestException.Conflict($"Server {Id} is being removed.");
+        if (Pruning)
+            throw RunnerRequestException.Conflict($"Server {Id} is pruning old releases. Retry after cleanup.");
+    }
+
     public ServerSpec? Spec { get; set; }
     public Dictionary<int, ReleaseRecord> Releases { get; } = [];
     public Dictionary<int, string> Candidates { get; } = [];
@@ -194,8 +205,8 @@ public sealed class ServerRegistry(CancellationToken stopping)
         return Find(id) ?? throw RunnerRequestException.UnknownServer(id);
     }
 
-    public ServerRecord? Remove(Guid id)
+    public void Remove(ServerRecord server)
     {
-        return _servers.TryRemove(id, out var server) ? server : null;
+        _servers.TryRemove(new KeyValuePair<Guid, ServerRecord>(server.Id, server));
     }
 }

@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using CtxUi.Builder.Contracts;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 
 namespace CtxUi.Builder.Runner.Tests;
@@ -148,7 +149,10 @@ public sealed class ReleaseFlowTests
         await harness.PutSpecAsync();
         harness.Docker.BuildExitCode = 1;
         using var failing = await harness.PostArchiveAsync(1);
-        await harness.WaitForStateAsync(1, ReleaseState.Failed);
+        var failed = await harness.WaitForStateAsync(1, ReleaseState.Failed);
+        Assert.NotNull(failed.EnvironmentHash);
+        Assert.DoesNotContain(ContainerTemplate.EnvironmentVolume(Id, failed.EnvironmentHash), harness.Docker.Volumes);
+        Assert.DoesNotContain(Code(1), harness.Docker.Volumes);
 
         harness.Docker.BuildExitCode = 0;
         await harness.BuildAsync(2);
@@ -447,6 +451,8 @@ public sealed class ReleaseFlowTests
 
         var replacement = harness.Docker.Containers.Single(container =>
             container.Release == 1 && container.Role is null && container.Name != Server(1));
+        await using var updated = await FakeUpstream.StartAsync("updated");
+        harness.Probe.Route(replacement.Name, updated.Address);
         Assert.Contains("API_KEY=fresh", replacement.Parameters.Env);
         Assert.True(harness.Docker.Find(Server(1))!.Running);
         Assert.Equal("one", await harness.CallActiveAsync());
@@ -456,6 +462,9 @@ public sealed class ReleaseFlowTests
         Assert.Equal(ReleaseState.Active, (await harness.StatusAsync(1)).State);
         using var oldSecret = await harness.CallAsync($"/s/{Id}/mcp");
         Assert.Equal(HttpStatusCode.Unauthorized, oldSecret.StatusCode);
+        using var rotated = await harness.CallAsync($"/s/{Id}/mcp", "rotated");
+        Assert.Equal(HttpStatusCode.OK, rotated.StatusCode);
+        Assert.Equal("updated", await rotated.Content.ReadAsStringAsync());
 
         harness.Time.Advance(TimeSpan.FromSeconds(30));
         await Eventually.TrueAsync(() => harness.Docker.Find(Server(1)) is null);
@@ -896,14 +905,43 @@ public sealed class ReleaseFlowTests
 
         using var leaving = new CancellationTokenSource();
         var request = harness.Control.PostAsync($"/v1/servers/{Id}/releases/2/activate", null, leaving.Token);
-        await Eventually.TrueAsync(() => harness.Docker.ActivationMarkers.Count == 2);
-        await leaving.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
-        await Task.Delay(100);
-        gate.SetResult();
+        try
+        {
+            await Eventually.TrueAsync(() => harness.Docker.ActivationMarkers.Count == 2);
+            await leaving.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
+        }
+        finally
+        {
+            gate.TrySetResult();
+        }
 
         await Eventually.TrueAsync(async () => (await harness.StateAsync()).ActiveRelease == 2);
         await Eventually.TrueAsync(() => harness.Docker.ActivationMarkers.Count == 1);
+        var marker = Assert.Single(await harness.Docker.ListVolumesAsync(Id, CancellationToken.None),
+            volume => volume.IsActivationMarker);
+        Assert.Equal("2", marker.Labels[BuilderLabels.Release]);
+        Assert.Equal(Server(2), marker.Labels[BuilderLabels.ActiveContainer]);
+    }
+
+    [Fact]
+    public async Task Failed_deletion_blocks_new_work_until_cleanup_is_retried()
+    {
+        await using var harness = await RunnerHarness.StartAsync();
+        await harness.PutSpecAsync();
+        await harness.PublishAsync(1);
+        var runner = harness.Services.GetRequiredService<ReleaseRunner>();
+        harness.Docker.BeforeRemove = _ => new IOException("Docker unavailable");
+
+        await Assert.ThrowsAsync<IOException>(() => runner.DeleteAsync(Id, CancellationToken.None));
+        using var rejected = await harness.Control.PutAsJsonAsync($"/v1/servers/{Id}", RunnerHarness.Spec());
+        Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
+
+        harness.Docker.BeforeRemove = null;
+        await runner.DeleteAsync(Id, CancellationToken.None);
+        Assert.Empty(harness.Docker.Containers);
+        Assert.Empty(harness.Docker.Volumes);
+        await harness.PutSpecAsync();
     }
 
     [Fact]
@@ -922,20 +960,27 @@ public sealed class ReleaseFlowTests
         var probes = harness.Probe.Probes;
         var inFlight = harness.ActivateAsync(2);
         await Eventually.TrueAsync(() => harness.Probe.Probes > probes);
-        var queued = harness.Control.PostAsync($"/v1/servers/{Id}/releases/2/activate", null);
-        await Task.Delay(50);
+        var server = harness.Services.GetRequiredService<ServerRegistry>().Require(Id);
+        var runner = harness.Services.GetRequiredService<ReleaseRunner>();
+        var queued = runner.ActivateAsync(Id, 2, CancellationToken.None);
         var deleted = harness.Control.DeleteAsync($"/v1/servers/{Id}");
-        await Task.Delay(100);
-        Assert.False(deleted.IsCompleted);
+        try
+        {
+            await Eventually.TrueAsync(() => server.Lifetime.IsCancellationRequested);
+            Assert.False(deleted.IsCompleted);
+            var rejection = await Assert.ThrowsAsync<RunnerRequestException>(() => queued);
+            Assert.Equal((int)HttpStatusCode.NotFound, rejection.Status);
+        }
+        finally
+        {
+            gate.TrySetResult();
+            harness.Probe.Gate = null;
+        }
 
-        gate.SetResult();
-        harness.Probe.Gate = null;
         using var deletedResponse = await deleted;
         using var inFlightResponse = await inFlight;
-        using var queuedResponse = await queued;
 
         Assert.Equal(HttpStatusCode.NoContent, deletedResponse.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, queuedResponse.StatusCode);
         using var route = await harness.CallAsync($"/s/{Id}/mcp");
         Assert.Equal(HttpStatusCode.Unauthorized, route.StatusCode);
         Assert.Empty(harness.Docker.ActivationMarkers);
@@ -1004,10 +1049,10 @@ public sealed class ReleaseFlowTests
 
         var expected = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(RunnerHarness.Secret)));
         Assert.Equal(expected, harness.Docker.Find(Server(1))!.Labels[BuilderLabels.RouteSecretHash]);
-        foreach (var container in harness.Docker.Containers)
+        foreach (var container in harness.Docker.CreationHistory)
         {
             Assert.DoesNotContain(RunnerHarness.Secret, container.Labels.Values);
-            Assert.DoesNotContain(container.Parameters.Env ?? [],
+            Assert.DoesNotContain(container.Env ?? [],
                 entry => entry.Contains(RunnerHarness.Secret, StringComparison.Ordinal));
         }
     }

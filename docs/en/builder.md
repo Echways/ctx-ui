@@ -258,6 +258,10 @@ Other Runner settings, in the `environment` of the `runner` service:
 - Removing the extension, also with `--purge`, does not stop the containers.
   Servers and inbounds keep working. `builder-install.sh --remove` removes the
   containers labelled `ctx-ui.builder` together with the extension and its settings.
+- Runner applies a changed route secret to new candidates. Existing routes
+  keep their own secret until activation. To rotate the active secret, start
+  a candidate and activate it. Updating the specification alone leaves the
+  previous route in service.
 - If the Runner is down, you can edit drafts but not publish, and calls of clients
   to built servers fail until it returns.
 - `ctx-ui backup` covers the drafts, versions and secrets of the builder (the

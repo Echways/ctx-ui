@@ -28,6 +28,7 @@ public sealed class ReleaseRunner(
         string hash;
         lock (server.Sync)
         {
+            server.RequireWritable();
             spec = server.Spec ?? throw RunnerRequestException.SpecMissing(id);
             release = server.RequireRelease(number);
             if (!release.Runnable || release.EnvironmentHash is null)
@@ -39,9 +40,8 @@ public sealed class ReleaseRunner(
             hash = release.EnvironmentHash;
             server.StartingRelease = number;
             release.MarkRunnable(ReleaseState.Built);
+            server.Track(RunCandidateAsync(server, release, hash, spec, environment));
         }
-
-        server.Track(RunCandidateAsync(server, release, hash, spec, environment));
     }
 
     public async Task<ReleaseStatus> ActivateAsync(Guid id, int number, CancellationToken ct)
@@ -209,18 +209,23 @@ public sealed class ReleaseRunner(
 
     public async Task DeleteAsync(Guid id, CancellationToken ct)
     {
-        if (registry.Remove(id) is not { } server)
+        ct.ThrowIfCancellationRequested();
+        var server = registry.GetOrAdd(id);
+        lock (server.Sync)
         {
-            await RemoveObjectsAsync(id, ct);
-            return;
+            server.Deleting = true;
         }
 
         await server.Lifetime.CancelAsync();
         await server.Operations.WaitAsync(CancellationToken.None);
         try
         {
+            if (registry.Find(id) != server)
+                return;
+
             await server.WorkFinishedAsync();
-            await RemoveObjectsAsync(id, ct);
+            await RemoveObjectsAsync(id, CancellationToken.None);
+            registry.Remove(server);
         }
         finally
         {
@@ -472,7 +477,24 @@ public sealed class ReleaseRunner(
             {
                 await RetireAsync(server, container, ct);
                 await RemoveUnusedNetworksAsync(server, ct);
-                await PruneAsync(server, ct);
+                lock (server.Sync)
+                {
+                    if (server.BuildingRelease != null || server.StartingRelease != null)
+                        return;
+                    server.Pruning = true;
+                }
+
+                try
+                {
+                    await PruneAsync(server, ct);
+                }
+                finally
+                {
+                    lock (server.Sync)
+                    {
+                        server.Pruning = false;
+                    }
+                }
             }
             finally
             {

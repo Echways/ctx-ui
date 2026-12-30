@@ -235,6 +235,8 @@ public static class RunnerEndpoints
         var server = registry.GetOrAdd(id);
         lock (server.Sync)
         {
+            if (server.Deleting)
+                throw RunnerRequestException.Conflict($"Server {id} is being removed.");
             server.Spec = spec;
         }
 

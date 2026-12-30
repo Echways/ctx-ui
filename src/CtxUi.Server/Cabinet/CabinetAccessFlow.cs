@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using AccessHandler = System.Func<Microsoft.AspNetCore.Http.HttpContext, CtxUi.Extensions.CabinetIdentity?,
     System.Collections.Generic.IReadOnlyDictionary<string, string>,
-    System.Threading.Tasks.Task<(CtxUi.Extensions.CabinetIdentity? Verified, Microsoft.AspNetCore.Http.IResult Result)>>;
+    System.Threading.Tasks.Task<(CtxUi.Extensions.CabinetIdentity? Verified, System.Guid? ApprovedStamp, Microsoft.AspNetCore.Http.IResult Result)>>;
 
 namespace CtxUi.Server.Cabinet;
 
@@ -63,12 +63,21 @@ internal static class CabinetAccessFlow
             });
     }
 
+    // Authentication initializes remote handlers before the endpoint delegate runs.
+    internal static void RefreshProvider(HttpContext http)
+    {
+        if (http.Request.Path.StartsWithSegments(Path + "/provider", out var rest)
+            && ProviderCatalog.Find(rest.Value?.TrimStart('/')) is { } provider)
+            http.RequestServices.GetRequiredService<ProviderOptionsCache>().Refresh(provider.Name);
+    }
+
     internal static void Map(WebApplication app, RouteGroupBuilder root)
     {
         if (!app.Services.GetRequiredService<IServiceProviderIsKeyedService>().IsKeyedService(typeof(AccessHandler), Key))
             return;
 
-        root.MapMethods("/access", ["GET", "POST"], HandleAsync)
+        root.MapGet("/access", HandleAsync);
+        root.MapPost("/access", HandleAsync)
             .RequireRateLimiting(CtxUi.Connect.Endpoints.PageEndpoints.SignInPolicy);
         root.MapGet("/access/provider/{name}", Challenge);
         app.MapGet(Complete, (Delegate)CompleteAsync);
@@ -82,7 +91,7 @@ internal static class CabinetAccessFlow
     private static string Issuer(ProviderConfig config) =>
         $"urn:ctx-ui:provider:{config.Name}:{Uri.EscapeDataString(config.Issuer ?? "")}:{Uri.EscapeDataString(config.ClientId)}";
 
-    private static IResult Challenge(HttpContext http, string name, CabinetProvider provider, ProviderOptionsCache options)
+    private static IResult Challenge(HttpContext http, string name, CabinetProvider provider)
     {
         if (name == "cabinet" && provider.Issuer.Length > 0)
             return Results.Challenge(new AuthenticationProperties { RedirectUri = http.Request.PathBase + Path },
@@ -92,7 +101,6 @@ internal static class CabinetAccessFlow
         if (config is null)
             return Results.NotFound();
 
-        options.Refresh(name);
         return Results.Challenge(new AuthenticationProperties
         {
             RedirectUri = http.Request.PathBase + Complete,
@@ -153,12 +161,12 @@ internal static class CabinetAccessFlow
             choices.Add("cabinet", new Uri(provider.Issuer).Host);
 
         var handler = http.RequestServices.GetRequiredKeyedService<AccessHandler>(Key);
-        var (verified, result) = await handler(http, proof, choices);
+        var (verified, approvedStamp, result) = await handler(http, proof, choices);
         if (verified is null)
             return result;
 
         if ((verified != proof && verified.Issuer != "urn:ctx-ui:email") ||
-            await Stamp(http, verified) is not { } stamp ||
+            await Stamp(http, verified) is not { } stamp || stamp != approvedStamp ||
             await CabinetSession.ResolveAsync(http, verified) is not { } clientId ||
             await Stamp(http, verified) != stamp)
             return Results.StatusCode(403);

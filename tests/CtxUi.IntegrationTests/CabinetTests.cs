@@ -42,8 +42,10 @@ public class CabinetTests
             builder.Services.AddKeyedSingleton<Func<CabinetIdentity, CancellationToken, Task<Guid?>>>(access,
                 (_, _) => Task.FromResult<Guid?>(stamp));
             builder.Services.AddKeyedSingleton<Func<HttpContext, CabinetIdentity?, IReadOnlyDictionary<string, string>,
-                Task<(CabinetIdentity?, IResult)>>>(access, (_, identity, _) =>
-                Task.FromResult((identity, Results.Ok())));
+                Task<(CabinetIdentity?, Guid?, IResult)>>>(access, (_, identity, _) =>
+                Task.FromResult((identity, (Guid?)stamp, Results.Ok())));
+            builder.Services.PostConfigure<OpenIdConnectOptions>("oidc",
+                options => options.BackchannelHttpHandler = Handler(certificate));
             builder.Services.PostConfigure<OpenIdConnectOptions>("CtxUi.Cabinet.Oidc",
                 options => options.BackchannelHttpHandler = Handler(certificate));
         });
@@ -69,6 +71,28 @@ public class CabinetTests
         Assert.Equal(id, profile!.Id);
         Assert.Equal(500, profile.QuotaCalls);
         stamp = Guid.NewGuid();
+        await ExpectStatus(browser.GetAsync("/cabinet/profile"), HttpStatusCode.Unauthorized);
+
+        await gateway.ArrangeAsync(async services =>
+        {
+            var settings = services.GetRequiredService<SignInSettingsService>();
+            await settings.SetProviderAsync(new ProviderSetup("oidc", "connected", "secret", provider.Issuer, "Work"));
+            await settings.UpdateAsync(new SignInSettingsUpdate { Enabled = true }, gateway.Issuer);
+        });
+        binding.Accounts[new($"urn:ctx-ui:provider:oidc:{Uri.EscapeDataString(provider.Issuer)}:connected", "new")] = id.Value;
+        using var connected = await browser.GetAsync("/cabinet/access/provider/oidc");
+        Assert.Equal(HttpStatusCode.Redirect, connected.StatusCode);
+        using var consent = await browser.GetAsync(connected.Headers.Location);
+        Assert.Equal(HttpStatusCode.Redirect, consent.StatusCode);
+        using var finish = await browser.GetAsync(consent.Headers.Location);
+        Assert.Equal(HttpStatusCode.Redirect, finish.StatusCode);
+        Assert.Equal("/connect/cabinet-complete", finish.Headers.Location?.OriginalString);
+        using var handoff = await browser.GetAsync(finish.Headers.Location);
+        Assert.Equal("/cabinet/access", handoff.Headers.Location?.OriginalString);
+        await ExpectStatus(browser.GetAsync("/cabinet/access"), HttpStatusCode.OK);
+        await ExpectStatus(browser.GetAsync("/cabinet/profile"), HttpStatusCode.OK);
+        await gateway.ArrangeAsync(services => services.GetRequiredService<SignInSettingsService>()
+            .UpdateAsync(new SignInSettingsUpdate { Enabled = false }, gateway.Issuer));
         await ExpectStatus(browser.GetAsync("/cabinet/profile"), HttpStatusCode.Unauthorized);
     }
 

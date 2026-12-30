@@ -31,6 +31,7 @@ internal static class CabinetEndpoints
                     return;
                 }
 
+                CabinetAccessFlow.RefreshProvider(http);
                 http.Items[CabinetRequest] = true;
                 http.Response.Headers.CacheControl = "no-store";
             }

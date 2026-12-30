@@ -1149,4 +1149,19 @@
   <data name="ApiKeyDone" xml:space="preserve">
     <value>Готово</value>
   </data>
+  <data name="ShowFirst" xml:space="preserve">
+    <value>Показать первые {0}</value>
+  </data>
+  <data name="PeriodLog" xml:space="preserve">
+    <value>Журнал за период</value>
+  </data>
+  <data name="PreviousActive" xml:space="preserve">
+    <value>Предыдущий интервал с событиями</value>
+  </data>
+  <data name="NextActive" xml:space="preserve">
+    <value>Следующий интервал с событиями</value>
+  </data>
+  <data name="OpenInterval" xml:space="preserve">
+    <value>Открыть интервал в журнале</value>
+  </data>
 </root>

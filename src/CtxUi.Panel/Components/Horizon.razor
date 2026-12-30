@@ -4,7 +4,7 @@
     <p class="hz-read @(_chosen is null ? "" : "on")" role="status">@Readout</p>
     <svg class="hz @(_chosen is null ? "" : "focusing") @(Grow ? "grow" : "")" height="@Height" role="img" tabindex="0"
          aria-label="@Label" aria-description="@(OnOpen.HasDelegate ? PanelText.HorizonOpen : null)"
-         @onkeydown="Move" @onblur="Release" @onmouseleave="Release">
+         @onkeydown="Move" @onblur="Release" @onmouseleave="Leave">
         <defs>
             <linearGradient id="@_id-base">
                 <stop class="rule-stop clear" offset="0"/>
@@ -70,7 +70,7 @@
         {
             var chosen = slot;
             <rect class="hit @(CanOpen(Slots[slot]) ? "open" : null)" x="@Percent(slot)" y="0" width="@Percent(1)" height="@Height"
-                  @onmouseenter="() => _chosen = chosen" @onclick="() => Open(chosen)"/>
+                  @onmouseenter="() => Preview(chosen)" @onclick="() => Open(chosen)"/>
         }
     </svg>
     <div class="hz-axis" aria-hidden="true">
@@ -81,6 +81,17 @@
         }
         <span class="now-label">@PanelText.Now</span>
     </div>
+    @if (Slots.Any(CanOpen))
+    {
+        <div class="hz-controls" @onkeydown="HandleEscape">
+            <button type="button" class="btn-k" aria-label="@PanelText.PreviousActive" title="@PanelText.PreviousActive"
+                    aria-disabled="@(FindActive(-1) is null ? "true" : "false")" @onclick="() => SelectActive(-1)">←</button>
+            <button type="button" class="btn-k" disabled="@(_chosen is not { } i || !CanOpen(Slots[i]))"
+                    @onclick="OpenChosen">@PanelText.OpenInterval</button>
+            <button type="button" class="btn-k" aria-label="@PanelText.NextActive" title="@PanelText.NextActive"
+                    aria-disabled="@(FindActive(1) is null ? "true" : "false")" @onclick="() => SelectActive(1)">→</button>
+        </div>
+    }
 </div>
 
 @code {
@@ -93,6 +104,7 @@
 
     private readonly string _id = "horizon-" + Guid.NewGuid().ToString("N")[..8];
     private int? _chosen;
+    private DateTimeOffset? _pinned;
 
     [Parameter][EditorRequired] public IReadOnlyList<Slot> Slots { get; set; } = [];
 
@@ -109,6 +121,12 @@
     protected override void OnParametersSet()
     {
         _peak = Slots.Count == 0 ? 1 : Math.Max(1, Slots.Max(slot => slot.Calls));
+        if (_pinned is { } start)
+        {
+            _chosen = Enumerable.Range(0, Slots.Count).Where(i => Slots[i].Start == start).Select(i => (int?)i).FirstOrDefault();
+            if (_chosen is null)
+                Release();
+        }
         if (_chosen >= Slots.Count)
             Release();
     }
@@ -181,8 +199,47 @@
         return value.ToString("0.###", CultureInfo.InvariantCulture);
     }
 
+    private int? FindActive(int step)
+    {
+        var index = _chosen ?? (step < 0 ? Slots.Count : -1);
+        for (index += step; index >= 0 && index < Slots.Count; index += step)
+            if (CanOpen(Slots[index]))
+                return index;
+        return null;
+    }
+
+    private void SelectActive(int step)
+    {
+        if (FindActive(step) is { } index)
+        {
+            _chosen = index;
+            _pinned = Slots[index].Start;
+        }
+    }
+
+    private Task OpenChosen() => _chosen is { } index ? Open(index) : Task.CompletedTask;
+
+    private void HandleEscape(KeyboardEventArgs key)
+    {
+        if (key.Key == "Escape")
+            Release();
+    }
+
+    private void Preview(int index)
+    {
+        if (_pinned is null)
+            _chosen = index;
+    }
+
+    private void Leave()
+    {
+        if (_pinned is null)
+            Release();
+    }
+
     private void Release()
     {
+        _pinned = null;
         _chosen = null;
     }
 
@@ -204,6 +261,7 @@
             "Escape" => null,
             _ => _chosen
         };
+        _pinned = _chosen is { } index ? Slots[index].Start : null;
         return Task.CompletedTask;
     }
 

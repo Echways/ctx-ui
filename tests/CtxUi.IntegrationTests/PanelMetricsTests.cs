@@ -75,7 +75,7 @@ public class PanelMetricsTests
         var page = session.Page;
         await page.GotoAsync("metrics");
 
-        await Row(Section(page, "Методы"), "tools/list").ClickAsync();
+        await Row(Section(page, "Методы"), "tools/list").GetByRole(AriaRole.Link).PressAsync("Enter");
 
         await Expect(Filter(page)).ToContainTextAsync("tools/list");
         await Expect(Figure(page, "1 вызов")).ToBeVisibleAsync();
@@ -83,6 +83,8 @@ public class PanelMetricsTests
         await page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Сутки" }).ClickAsync();
         await Expect(page).ToHaveURLAsync(new Regex(@"days=1&method=tools%2[Ff]list"));
         await Expect(Figure(page, "1 вызов")).ToBeVisibleAsync();
+        await page.Locator(".period-log").PressAsync("Enter");
+        await Expect(page).ToHaveURLAsync(new Regex(@"journal\?from=.+&until=.+&method=tools%2[Ff]list"));
     }
 
     [Fact]

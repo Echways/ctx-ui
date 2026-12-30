@@ -395,9 +395,6 @@ svg.hz:focus-visible {
     color: var(--mist);
 }
 
-.more-rows {
-    margin-top: 16px;
-}
 
 .more-days {
     margin-top: 28px;
@@ -1037,4 +1034,73 @@ svg.hz:focus-visible {
 .key-issue-action[aria-disabled="true"] {
     opacity: 0.65;
     cursor: progress;
+}
+
+.hz-controls {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-block: 16px;
+}
+
+.hz-controls button,
+.more-rows,
+.period-log,
+.stats-link {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 36px;
+}
+
+.hz-controls button {
+    min-inline-size: 44px;
+    justify-content: center;
+}
+
+.stats-link {
+    flex-wrap: wrap;
+    gap: 4px;
+    overflow-wrap: anywhere;
+    text-align: start;
+}
+
+.more-rows {
+    margin-bottom: 8px;
+}
+
+:is(.more-rows, .stats-link, .period-log, .hz-controls button):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+    .hz-controls button, .more-rows, .period-log, .stats-link {
+        min-block-size: 44px;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .more-rows[aria-expanded="true"] + .tbl tbody > tr:nth-child(n + 11) {
+        animation: appear 160ms ease-out;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .horizon *, .hz-controls button, .more-rows {
+        transition: none;
+        animation: none;
+    }
+}
+
+.hz-controls [aria-disabled="true"] {
+    opacity: .55;
+    cursor: default;
+}
+
+@media (max-width: 480px) {
+    .hz-axis span:nth-child(even):not(.now-label) {
+        display: none;
+    }
 }

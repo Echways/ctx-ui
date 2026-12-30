@@ -1149,4 +1149,19 @@ Paste the issuer address, the client ID and the secret here.</value>
   <data name="ApiKeyDone" xml:space="preserve">
     <value>Done</value>
   </data>
+  <data name="ShowFirst" xml:space="preserve">
+    <value>Show first {0}</value>
+  </data>
+  <data name="PeriodLog" xml:space="preserve">
+    <value>Log for this period</value>
+  </data>
+  <data name="PreviousActive" xml:space="preserve">
+    <value>Previous interval with events</value>
+  </data>
+  <data name="NextActive" xml:space="preserve">
+    <value>Next interval with events</value>
+  </data>
+  <data name="OpenInterval" xml:space="preserve">
+    <value>Open interval in log</value>
+  </data>
 </root>

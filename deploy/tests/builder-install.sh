@@ -413,6 +413,16 @@ check "the clashing subnet changed nothing" equals "$before" "$(box_snapshot)"
 docker network rm "$clash_network" > /dev/null
 check "the installer sends the token header through stdin" contains "-H @-" "$(cat "$dist/release/builder-install.sh")"
 
+echo "== systemd: first install rollback"
+in_box mkdir -p /opt/ctx-ui-builder
+in_box sh -c 'printf sentinel > /opt/ctx-ui-builder/sentinel'
+output="$(installer release bash /dist/fail-readiness.sh 2>&1)" && code=0 || code=$?
+check "readiness failure aborts first installation" equals 1 "$code"
+check "rollback preserves pre-existing sentinel" equals sentinel "$(in_box cat /opt/ctx-ui-builder/sentinel)"
+check "rollback reached Runner startup" contains "simulated Runner readiness failure" "$output"
+check "rollback removes generated files" equals sentinel "$(in_box ls -A /opt/ctx-ui-builder)"
+check "rollback removes both containers" equals "" "$(builder_containers)"
+
 echo "== systemd: install"
 output="$(installer release bash /dist/release/builder-install.sh 2>&1)" && code=0 || code=$?
 check "the installer succeeds" equals 0 "$code"
@@ -471,11 +481,13 @@ check "the extension is gone" equals "" "$(extension_line)"
 env_content="$(in_box cat /etc/ctx-ui/ctx-ui.env)"
 check "the builder settings are gone" lacks "$settings_prefix" "$env_content"
 check "the ctx-ui settings are kept" contains "CtxUi__PublicUrl=http://127.0.0.1:18080" "$env_content"
-check "the builder directory is gone" equals "" "$(in_box sh -c 'ls -d /opt/ctx-ui-builder 2>/dev/null' || true)"
+check "remove keeps unrelated files" equals sentinel "$(in_box ls -A /opt/ctx-ui-builder)"
+in_box rm /opt/ctx-ui-builder/sentinel
 check "ctx-ui is active" equals active "$(in_box systemctl is-active ctx-ui)"
 check "ctx-ui is healthy" in_box sh -c 'cd / && ctx-ui health'
 check "the extension endpoint is gone" equals 302 "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $key" "${panel_path}extensions/builder/servers")"
 check "a second remove succeeds" in_box bash /dist/release/builder-install.sh --remove
+check "remove drops the empty directory" in_box test ! -d /opt/ctx-ui-builder
 in_box bash /dist/install.sh --uninstall --purge
 check "uninstall stops the systemd ctx-ui service" equals inactive "$(in_box systemctl show -p ActiveState --value ctx-ui)"
 remove_builder_objects
@@ -626,6 +638,7 @@ check "the ctx-ui settings are kept" equals "localhost" "$(sed -n 's/^CTX_UI_DOM
 check "the project name stays pinned" equals "$stack_project" "$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$stack/.env")"
 check "the extension endpoint is gone" equals 302 "$(curl -sk -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $key" "$panel_endpoint")"
 check "a second remove succeeds" in_box bash /dist/release/builder-install.sh --remove
+check "remove drops the empty directory" in_box test ! -d /opt/ctx-ui-builder
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures check(s) failed"

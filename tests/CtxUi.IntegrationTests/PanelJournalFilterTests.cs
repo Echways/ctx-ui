@@ -11,6 +11,45 @@ namespace CtxUi.IntegrationTests;
 public class PanelJournalFilterTests
 {
     [Fact]
+    public async Task Hiding_filters_keeps_the_draft_and_escape_restores_the_applied_method()
+    {
+        await using var gateway = await GatewayHost.StartAsync();
+        await using var session = await PanelSession.SignInAsync(gateway);
+        var page = session.Page;
+        await page.GotoAsync("journal?method=tools%2Flist");
+        var method = page.Locator("[list=journal-methods]");
+        var toggle = page.Locator(".journal-toggle button");
+        await Expect(method).ToHaveValueAsync("tools/list");
+        await method.FillAsync("tools/call");
+        await toggle.PressAsync("Space");
+        await Expect(method).ToBeHiddenAsync();
+        await Expect(page.Locator(".crumbs")).ToContainTextAsync("tools/list");
+        await toggle.PressAsync("Enter");
+        await Expect(method).ToHaveValueAsync("tools/call");
+        await method.PressAsync("Escape");
+        await Expect(method).ToHaveValueAsync("tools/list");
+    }
+
+    [Fact]
+    public async Task Invalid_dates_focus_the_end_and_a_quick_range_clears_the_error()
+    {
+        await using var gateway = await GatewayHost.StartAsync();
+        await using var session = await PanelSession.SignInAsync(gateway);
+        var page = session.Page;
+        await page.GotoAsync("journal");
+        var dates = page.Locator(".journal-filters input[type=datetime-local]");
+        await dates.First.FillAsync("2026-04-04T11:00");
+        await dates.Last.FillAsync("2026-04-04T10:00");
+        await page.Locator(".journal-filters [type=submit]").ClickAsync();
+        await Expect(dates.Last).ToBeFocusedAsync();
+        await Expect(page.Locator("#period-error")).ToBeVisibleAsync();
+        await page.Locator(".journal-range button").First.ClickAsync();
+        await Expect(page.Locator("#period-error")).ToBeHiddenAsync();
+        await page.Locator(".journal-filters [type=submit]").ClickAsync();
+        await Expect(page.Locator(".crumbs")).ToContainTextAsync("UTC");
+    }
+
+    [Fact]
     public async Task Period_tool_and_status_filters_keep_their_values_after_opening_a_client()
     {
         await using var gateway = await GatewayHost.StartAsync();

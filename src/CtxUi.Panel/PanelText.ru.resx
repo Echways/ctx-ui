@@ -1089,6 +1089,45 @@
   <data name="ApplyFilters" xml:space="preserve">
     <value>Применить фильтры</value>
   </data>
+  <data name="HideFilters" xml:space="preserve">
+    <value>Свернуть фильтры</value>
+  </data>
+  <data name="ShowFilters" xml:space="preserve">
+    <value>Показать фильтры</value>
+  </data>
+  <data name="JournalDraft" xml:space="preserve">
+    <value>Есть несохранённые изменения</value>
+  </data>
+  <data name="JournalUndo" xml:space="preserve">
+    <value>Отменить правки</value>
+  </data>
+  <data name="JournalHour" xml:space="preserve">
+    <value>Последний час</value>
+  </data>
+  <data name="JournalDay" xml:space="preserve">
+    <value>Последние 24 часа</value>
+  </data>
+  <data name="JournalAnyTime" xml:space="preserve">
+    <value>За всё время</value>
+  </data>
+  <data name="JournalLoading" xml:space="preserve">
+    <value>Загружаем ранние события…</value>
+  </data>
+  <data name="JournalEnd" xml:space="preserve">
+    <value>Более ранних событий нет</value>
+  </data>
+  <data name="JournalNoStatus" xml:space="preserve">
+    <value>Без HTTP-кода</value>
+  </data>
+  <data name="JournalConflict" xml:space="preserve">
+    <value>Для инструмента нужен метод tools/call. Очистите метод или инструмент.</value>
+  </data>
+  <data name="JournalSimilar" xml:space="preserve">
+    <value>Фильтровать по событию</value>
+  </data>
+  <data name="JournalRange" xml:space="preserve">
+    <value>Интервал времени</value>
+  </data>
   <data name="JournalFromUtc" xml:space="preserve">
     <value>С (UTC)</value>
   </data>

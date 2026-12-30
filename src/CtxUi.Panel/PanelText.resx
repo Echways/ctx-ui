@@ -1089,6 +1089,45 @@ Paste the issuer address, the client ID and the secret here.</value>
   <data name="ApplyFilters" xml:space="preserve">
     <value>Apply filters</value>
   </data>
+  <data name="HideFilters" xml:space="preserve">
+    <value>Hide filters</value>
+  </data>
+  <data name="ShowFilters" xml:space="preserve">
+    <value>Show filters</value>
+  </data>
+  <data name="JournalDraft" xml:space="preserve">
+    <value>Unapplied changes</value>
+  </data>
+  <data name="JournalUndo" xml:space="preserve">
+    <value>Discard edits</value>
+  </data>
+  <data name="JournalHour" xml:space="preserve">
+    <value>Last hour</value>
+  </data>
+  <data name="JournalDay" xml:space="preserve">
+    <value>Last 24 hours</value>
+  </data>
+  <data name="JournalAnyTime" xml:space="preserve">
+    <value>Any time</value>
+  </data>
+  <data name="JournalLoading" xml:space="preserve">
+    <value>Loading earlier events…</value>
+  </data>
+  <data name="JournalEnd" xml:space="preserve">
+    <value>No earlier events</value>
+  </data>
+  <data name="JournalNoStatus" xml:space="preserve">
+    <value>No HTTP status</value>
+  </data>
+  <data name="JournalConflict" xml:space="preserve">
+    <value>A tool name requires the tools/call method. Clear the method or tool.</value>
+  </data>
+  <data name="JournalSimilar" xml:space="preserve">
+    <value>Filter by this event</value>
+  </data>
+  <data name="JournalRange" xml:space="preserve">
+    <value>Time range</value>
+  </data>
   <data name="JournalFromUtc" xml:space="preserve">
     <value>From (UTC)</value>
   </data>

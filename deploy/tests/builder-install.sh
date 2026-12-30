@@ -5,13 +5,14 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 version="0.0.0-install-test"
 base_image="ctx-ui-systemd-test"
 box_image="ctx-ui-builder-install-image"
-box="ctx-ui-builder-install-box"
-stack_project="ctxb-install-stack"
+run_id="$(cat /proc/sys/kernel/random/uuid)"
+box="ctx-ui-builder-install-box-$run_id"
+stack_project="ctxb-install-$run_id"
 runner_image="ghcr.io/echways/ctx-ui-builder-runner:$version"
 runtime_image="ghcr.io/echways/ctx-ui-builder-runtime:$version"
 egress_image="ghcr.io/echways/ctx-ui-builder-egress:$version"
 panel_image="ghcr.io/echways/ctx-ui:$version"
-server_id="0b1d6f4e-6a3c-4f55-9d0e-1a2b3c4d5e71"
+server_id="$run_id"
 server_container="ctxb-${server_id//-/}-r1"
 route_secret="install-test-route-secret"
 fastmcp_version="4.1.4"
@@ -21,9 +22,9 @@ egress="ctxb-egress"
 label="ctx-ui.builder"
 missing_version="0.0.0-install-missing"
 norun_version="0.0.0-install-norun"
-clash_network="ctxb-install-clash"
-decoy="ctxb-install-decoy"
-stopped_decoy="ctxb-install-stopped-decoy"
+clash_network="ctxb-install-clash-$run_id"
+decoy="ctxb-install-decoy-$run_id"
+stopped_decoy="ctxb-install-stopped-decoy-$run_id"
 control_subnet="10.212.0.0/29"
 built=1
 failed=2
@@ -68,6 +69,11 @@ else
     exit 1
 fi
 
+if [ -n "$(docker network ls -q --filter label=com.docker.compose.project=ctx-ui-builder)" ]; then
+    echo "the ctx-ui-builder project already has networks, nothing was changed"
+    exit 1
+fi
+
 dist="$(mktemp -d)"
 stack="$(mktemp -d)"
 failures=0
@@ -78,11 +84,13 @@ stack_compose() {
 }
 
 remove_builder_objects() {
-    docker rm -f "$runner" "$egress" > /dev/null 2>&1 || true
+    docker ps -aq --filter "label=com.docker.compose.project=ctx-ui-builder" --filter "label=$label=system" |
+        xargs -r docker rm -f > /dev/null 2>&1 || true
     docker ps -a -q --filter "label=$label=$server_id" | xargs -r docker rm -f > /dev/null 2>&1 || true
     docker volume ls -q --filter "label=$label=$server_id" | xargs -r docker volume rm -f > /dev/null 2>&1 || true
     docker network ls -q --filter "label=$label=$server_id" | xargs -r docker network rm > /dev/null 2>&1 || true
-    docker network rm ctxb-control ctx-ui-builder_outbound > /dev/null 2>&1 || true
+    docker network ls -q --filter label=com.docker.compose.project=ctx-ui-builder |
+        xargs -r docker network rm > /dev/null 2>&1 || true
 }
 
 cleanup() {
@@ -266,6 +274,7 @@ installer() {
 
 echo "== build"
 "$root/deploy/builder/package.sh" "$version" "$dist/release" > /dev/null
+sed '/^wait_for_runner() {/a\    fail "simulated Runner readiness failure"' "$dist/release/builder-install.sh" > "$dist/fail-readiness.sh"
 mkdir "$dist/tampered"
 cp "$dist/release/"* "$dist/tampered/"
 echo tampered >> "$dist/tampered/builder-$version.zip"
@@ -432,7 +441,7 @@ check "the built server answers through the ingress" server_answers http://127.0
 echo "== systemd: second run"
 runner_id="$(docker inspect -f '{{.Id}}' "$runner")"
 server_id_before="$(docker inspect -f '{{.Id}}' "$server_container")"
-output="$(installer release bash /dist/release/builder-install.sh 2>&1)" && code=0 || code=$?
+output="$(installer release env CTXB_VERSION=old CTXB_RUNNER_TOKEN=wrong bash /dist/release/builder-install.sh --version "$version" 2>&1)" && code=0 || code=$?
 check "the second run succeeds" equals 0 "$code"
 check "the token is kept" equals "$token" "$(in_box cat /opt/ctx-ui-builder/.env | sed -n 's/^CTXB_RUNNER_TOKEN=//p')"
 env_content="$(in_box cat /etc/ctx-ui/ctx-ui.env)"
@@ -444,6 +453,14 @@ check "the server container is the same" equals "$server_id_before" "$(docker in
 check "the server still answers" server_answers http://127.0.0.1:8090
 check "the extension is still working" equals "builder  $version  ok" "$(extension_line)"
 check "ctx-ui is active after the second run" equals active "$(in_box systemctl is-active ctx-ui)"
+
+echo "== systemd: rollback"
+output="$(installer release bash /dist/fail-readiness.sh 2>&1)" && code=0 || code=$?
+check "readiness failure aborts installation" equals 1 "$code"
+check "rollback was triggered after startup" contains "simulated Runner readiness failure" "$output"
+check "rollback restores panel settings" equals "$env_content" "$(in_box cat /etc/ctx-ui/ctx-ui.env)"
+check "the restored extension works" equals "builder  $version  ok" "$(extension_line)"
+check "the previous server answers after rollback" server_answers http://127.0.0.1:8090
 
 echo "== systemd: remove"
 output="$(installer release env PATH=/dist:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin bash /dist/release/builder-install.sh --remove 2>&1)" && code=0 || code=$?
@@ -551,7 +568,7 @@ check "the plain compose up keeps the Runner" equals "$runner_id" "$(docker insp
 
 echo "== docker: second run"
 server_id_before="$(docker inspect -f '{{.Id}}' "$server_container")"
-output="$(installer release bash /dist/release/builder-install.sh 2>&1)" && code=0 || code=$?
+output="$(installer release env CTXB_VERSION=old CTXB_RUNNER_TOKEN=wrong bash /dist/release/builder-install.sh --version "$version" 2>&1)" && code=0 || code=$?
 check "the second run succeeds" equals 0 "$code"
 check "the token is kept" equals "$token" "$(sed -n 's/^CTXB_RUNNER_TOKEN=//p' "$stack/.env")"
 check "the compose list is not duplicated" equals "$expected_files" "$(sed -n 's/^COMPOSE_FILE=//p' "$stack/.env")"
@@ -563,6 +580,14 @@ panel_container="$(stack_compose ps -q ctx-ui)"
 check "ctx-ui is healthy after the second run" becomes healthy 90 panel_healthy
 check "the server still answers" server_answers http://10.212.0.2:8090
 check "the extension is still working" contains "builder  $version  ok" "$(docker exec "$panel_container" ctx-ui extension list 2>&1)"
+
+echo "== docker: rollback"
+before="$(sha256sum "$stack/.env" "$stack/builder-compose.yaml" "$stack/builder-compose.docker.yaml")"
+output="$(installer release bash /dist/fail-readiness.sh 2>&1)" && code=0 || code=$?
+check "readiness failure aborts installation" equals 1 "$code"
+check "rollback was triggered after startup" contains "simulated Runner readiness failure" "$output"
+check "rollback restores Compose settings" equals "$before" "$(sha256sum "$stack/.env" "$stack/builder-compose.yaml" "$stack/builder-compose.docker.yaml")"
+check "the previous server answers after rollback" server_answers http://10.212.0.2:8090
 
 echo "== docker: root-owned token file"
 in_box groupadd docker

@@ -28,6 +28,7 @@ stack_project=""
 stack_dir=""
 stack_files=()
 fresh=0
+previous_extension=""
 undo=()
 
 fail() {
@@ -51,14 +52,16 @@ EOF
 }
 
 cleanup() {
-    local status=$? index
+    local status=$? index failed=0
     trap - EXIT
     if [ "$status" -ne 0 ]; then
         for ((index = ${#undo[@]} - 1; index >= 0; index--)); do
-            "${undo[$index]}" || true
+            "${undo[$index]}" || failed=1
         done
     fi
-    if [ -n "$work" ]; then
+    if [ "$failed" -eq 1 ]; then
+        echo "Rollback incomplete. Recovery files kept in $work" >&2
+    elif [ -n "$work" ]; then
         rm -rf "$work"
     fi
     exit "$status"
@@ -70,24 +73,32 @@ read_value() {
     fi
 }
 
-write_value() {
-    local file="$1" key="$2" value="$3" next
-    next="$(mktemp)"
+edit_value() (
+    set -e
+    local file="$1" key="$2" next
+    [ ! -L "$file" ] || fail "refusing to replace symbolic link $file"
+    next="$(mktemp "$file.tmp.XXXXXXXX")"
+    trap 'rm -f -- "$next"' EXIT
     if [ -f "$file" ]; then
-        grep -v "^$key=" "$file" > "$next" || true
+        sed "/^$key=/d" "$file" > "$next"
     fi
-    echo "$key=$value" >> "$next"
-    cat "$next" > "$file"
-    rm -f "$next"
+    if [ "$#" -eq 3 ]; then
+        printf '%s=%s\n' "$key" "$3" >> "$next"
+    fi
+    if [ -f "$file" ]; then
+        chown --reference="$file" "$next"
+        chmod --reference="$file" "$next"
+    fi
+    mv -fT -- "$next" "$file"
+)
+
+write_value() {
+    edit_value "$1" "$2" "$3"
 }
 
 delete_value() {
-    local file="$1" key="$2" next
-    if [ -f "$file" ]; then
-        next="$(mktemp)"
-        grep -v "^$key=" "$file" > "$next" || true
-        cat "$next" > "$file"
-        rm -f "$next"
+    if [ -f "$1" ]; then
+        edit_value "$1" "$2"
     fi
 }
 
@@ -97,7 +108,7 @@ new_token() {
 
 check_tools() {
     local tool
-    for tool in curl sha256sum od docker; do
+    for tool in curl sha256sum od docker flock; do
         if ! command -v "$tool" > /dev/null 2>&1; then
             fail "command not found: $tool"
         fi
@@ -223,35 +234,61 @@ extension_listed() {
     grep -qE "^${extension_id}[[:space:]]" <<< "$listing"
 }
 
+apply_extension() {
+    local version="$1" container archive
+    if [ "$mode" = systemd ]; then
+        chmod 711 "$work" || return 1
+        chmod 644 "$work/builder-$version.zip" || return 1
+        panel_cli extension install "$work/builder-$version.zip" > /dev/null
+    else
+        container="$(stack_container 0)" || return 1
+        archive="$(docker exec "$container" mktemp /tmp/builder-XXXXXXXX.zip)" || return 1
+        if ! docker exec -i "$container" sh -c 'cat > "$1"' sh "$archive" < "$work/builder-$version.zip" ||
+            ! docker exec "$container" ctx-ui extension install "$archive" > /dev/null; then
+            docker exec "$container" rm -f "$archive"
+            return 1
+        fi
+        docker exec "$container" rm -f "$archive"
+    fi
+}
+
 undo_extension() {
-    panel_cli extension remove "$extension_id" > /dev/null
+    if [ -n "$previous_extension" ]; then
+        apply_extension "$previous_extension" || return 1
+    else
+        panel_cli extension remove "$extension_id" > /dev/null || return 1
+    fi
+    if [ "$mode" = systemd ]; then
+        systemctl restart ctx-ui && wait_for 30 panel_answers
+    else
+        local container
+        container="$(stack_container 0)" || return 1
+        docker restart "$container" > /dev/null && wait_for 60 stack_healthy "$container"
+    fi
 }
 
 install_extension() {
-    local version="$1" archive container listed=0
-    if panel_cli extension list 2> /dev/null | extension_listed; then
-        listed=1
+    local version="$1" listing
+    listing="$(panel_cli extension list)" || fail "cannot read installed extensions"
+    if extension_listed <<< "$listing"; then
+        previous_extension="$(awk '$1 == "builder" {print $2}' <<< "$listing")"
+        [[ "$previous_extension" =~ $semver ]] || fail "cannot determine the installed Builder version"
+        if [ "$previous_extension" != "$version" ]; then
+            local old="$work/previous"
+            mkdir -m 700 "$old"
+            download "$previous_extension" "$old"
+            mv "$old/builder-$previous_extension.zip" "$work/"
+        fi
     fi
-    if [ "$mode" = systemd ]; then
-        chmod 755 "$work"
-        chmod 644 "$work/builder-$version.zip"
-        archive="$work/builder-$version.zip"
-        panel_cli extension install "$archive" > /dev/null || fail "ctx-ui did not accept the extension (see above), nothing was started"
-    else
-        archive="/tmp/builder-$version.zip"
-        container="$(stack_container 0 | head -n 1)"
-        docker exec -i "$container" sh -c "cat > $archive" < "$work/builder-$version.zip"
-        docker exec "$container" ctx-ui extension install "$archive" > /dev/null || fail "ctx-ui did not accept the extension (see above), nothing was started"
-        docker exec "$container" rm -f "$archive"
-    fi
-    if [ "$listed" -eq 0 ]; then
-        undo+=(undo_extension)
-    fi
+    apply_extension "$version" || fail "ctx-ui did not accept the extension (see above), nothing was started"
+    undo+=(undo_extension)
 }
 
 drop_extension() {
-    if panel_cli extension list 2> /dev/null | extension_listed; then
-        panel_cli extension remove "$extension_id" > /dev/null
+    local listing
+    listing="$(panel_cli extension list)" || fail "cannot read installed extensions"
+    if extension_listed <<< "$listing"; then
+        panel_cli extension remove "$extension_id" > /dev/null || fail "could not remove the Builder extension"
         return 0
     fi
     return 1
@@ -267,7 +304,7 @@ protect_env() {
 }
 
 download() {
-    local version="$1" name names
+    local version="$1" name names destination="${2:-$work}"
     names=("builder-$version.zip" "$compose_asset")
     local base="${CTX_UI_DOWNLOAD_URL:-https://github.com/$repo/releases/download/v$version}"
 
@@ -275,10 +312,10 @@ download() {
         names+=("$overlay_asset")
     fi
     echo "Downloading builder $version" >&2
-    curl -fsSL -o "$work/SHA256SUMS" "$base/SHA256SUMS" || fail "failed to download $base/SHA256SUMS"
+    curl -fsSL -o "$destination/SHA256SUMS" "$base/SHA256SUMS" || fail "failed to download $base/SHA256SUMS"
     for name in "${names[@]}"; do
-        curl -fsSL -o "$work/$name" "$base/$name" || fail "failed to download $base/$name"
-        if ! (cd "$work" && grep -F "  $name" SHA256SUMS | sha256sum -c --status -); then
+        curl -fsSL -o "$destination/$name" "$base/$name" || fail "failed to download $base/$name"
+        if ! (cd "$destination" && grep -F "  $name" SHA256SUMS | sha256sum -c --status -); then
             fail "checksum of $name does not match, installation aborted"
         fi
     done
@@ -369,12 +406,46 @@ compose_file_value() {
     echo "$joined"
 }
 
+save_files() {
+    local file
+    mkdir -m 700 "$work/rollback"
+    for file in "$@"; do
+        if [ -L "$file" ]; then
+            fail "cannot replace symbolic link $file"
+        elif [ -f "$file" ]; then
+            cp -p "$file" "$work/rollback/"
+        fi
+    done
+}
+
+restore_files() {
+    local file backup next
+    for file in "$@"; do
+        backup="$work/rollback/${file##*/}"
+        if [ -f "$backup" ]; then
+            next="$(mktemp "$file.tmp.XXXXXXXX")" || return 1
+            cp -p "$backup" "$next" && mv -fT "$next" "$file" || return 1
+        else
+            rm -f "$file" || return 1
+        fi
+    done
+}
+
 undo_systemd() {
-    builder_compose down > /dev/null 2>&1
-    rm -rf "${builder_home:?}"
-    delete_value "$env_file" "${setting_prefix}RunnerUrl"
-    delete_value "$env_file" "${setting_prefix}RunnerIngressUrl"
-    delete_value "$env_file" "${setting_prefix}RunnerToken"
+    if [ "$fresh" -eq 1 ]; then
+        if [ -f "$builder_home/$compose_asset" ] && [ -f "$builder_home/.env" ]; then
+            builder_compose down > /dev/null || return 1
+        fi
+        restore_files "$env_file" || return 1
+        rm -rf "${builder_home:?}"
+    else
+        restore_files "$env_file" "$builder_home/.env" "$builder_home/$compose_asset" || return 1
+        if [ -f "$builder_home/$compose_asset" ]; then
+            builder_compose up -d > /dev/null || return 1
+            wait_for 90 runner_answers "http://127.0.0.1:$control_port" \
+                "$(read_value "$builder_home/.env" CTXB_RUNNER_TOKEN)" "$(read_value "$builder_home/.env" CTXB_VERSION)"
+        fi
+    fi
 }
 
 install_systemd() {
@@ -383,9 +454,11 @@ install_systemd() {
     existing_version="$(read_value "$builder_home/.env" CTXB_VERSION)"
     token="${existing_token:-$(new_token)}"
 
-    if [ ! -d "$builder_home" ] && ! docker inspect "$runner_container" > /dev/null 2>&1; then
-        undo+=(undo_systemd)
+    save_files "$env_file" "$builder_home/.env" "$builder_home/$compose_asset"
+    if [ ! -d "$builder_home" ]; then
+        fresh=1
     fi
+    undo+=(undo_systemd)
     install -d -m 755 "$builder_home"
     install -m 644 "$work/$compose_asset" "$builder_home/$compose_asset"
     (
@@ -424,16 +497,19 @@ EOF
 }
 
 undo_docker() {
-    if [ -f "$work/env.backup" ]; then
-        cat "$work/env.backup" > "$stack_dir/.env"
-        chmod "$(cat "$work/env.mode")" "$stack_dir/.env"
-    else
-        rm -f "${stack_dir:?}/.env"
-    fi
+    restore_files "$stack_dir/.env" "$stack_dir/$compose_asset" "$stack_dir/$overlay_asset" || return 1
     if [ "$fresh" -eq 1 ]; then
-        rm -f "${stack_dir:?}/$compose_asset" "${stack_dir:?}/$overlay_asset"
-        docker rm -f ctxb-runner ctxb-egress > /dev/null 2>&1
-        stack_compose 0 up -d --no-deps ctx-ui > /dev/null 2>&1
+        local ids
+        ids="$(docker ps -aq --filter "label=com.docker.compose.project=$stack_project" \
+            --filter "label=$label=system")" || return 1
+        if [ -n "$ids" ]; then
+            xargs -r docker rm -f <<< "$ids" > /dev/null
+        fi
+        stack_compose 0 up -d --no-deps ctx-ui > /dev/null
+    else
+        stack_compose 1 up -d --no-deps egress runner ctx-ui > /dev/null || return 1
+        wait_for 90 runner_answers "http://$docker_runner_address:$control_port" \
+            "$(read_value "$stack_dir/.env" CTXB_RUNNER_TOKEN)" "$(read_value "$stack_dir/.env" CTXB_VERSION)"
     fi
 }
 
@@ -444,14 +520,11 @@ install_docker() {
     token="${existing_token:-$(new_token)}"
 
     fresh=0
-    if [ ! -e "$stack_dir/$compose_asset" ] && ! docker inspect "$runner_container" > /dev/null 2>&1; then
+    if [ ! -e "$stack_dir/$compose_asset" ] && [ ! -e "$stack_dir/$overlay_asset" ]; then
         fresh=1
     fi
-    if [ -f "$stack_dir/.env" ]; then
-        cat "$stack_dir/.env" > "$work/env.backup"
-        stat -c %a "$stack_dir/.env" > "$work/env.mode"
-    fi
-    undo=(undo_docker "${undo[@]}")
+    save_files "$stack_dir/.env" "$stack_dir/$compose_asset" "$stack_dir/$overlay_asset"
+    undo+=(undo_docker)
 
     install -m 644 "$work/$compose_asset" "$stack_dir/$compose_asset"
     install -m 644 "$work/$overlay_asset" "$stack_dir/$overlay_asset"
@@ -462,7 +535,7 @@ install_docker() {
     protect_env "$stack_dir/.env"
     write_value "$stack_dir/.env" CTXB_VERSION "$version"
     write_value "$stack_dir/.env" CTXB_RUNNER_TOKEN "$token"
-    stack_compose 1 up -d > /dev/null
+    stack_compose 1 up -d --no-deps egress runner ctx-ui > /dev/null
     wait_for_runner "http://$docker_runner_address:$control_port" "$token" "$version"
     write_value "$stack_dir/.env" COMPOSE_FILE "$(compose_file_value 1)"
     if [ "$stack_project" != "$default_project" ] && [ -z "$(read_value "$stack_dir/.env" COMPOSE_PROJECT_NAME)" ]; then
@@ -501,10 +574,8 @@ remove_containers() {
 }
 
 remove_systemd() {
+    drop_extension || true
     remove_containers
-    if (cd / && ctx-ui extension list 2> /dev/null) | extension_listed; then
-        (cd / && ctx-ui extension remove "$extension_id") > /dev/null
-    fi
     delete_value "$env_file" "${setting_prefix}RunnerUrl"
     delete_value "$env_file" "${setting_prefix}RunnerIngressUrl"
     delete_value "$env_file" "${setting_prefix}RunnerToken"
@@ -568,6 +639,9 @@ main() {
         fail "root privileges required, run with sudo"
     fi
     check_tools
+    exec 9>/run/ctx-ui-install.lock
+    flock -n 9 || fail "another installation or service operation is in progress"
+    unset CTXB_VERSION CTXB_RUNNER_TOKEN
     check_docker "$((1 - remove))"
     detect_install "$remove"
 
@@ -598,6 +672,16 @@ main() {
         check_ports
     fi
     check_subnet
+    local project="ctx-ui-builder" service owner
+    if [ "$mode" = docker ]; then
+        project="$stack_project"
+    fi
+    for service in runner egress; do
+        if docker container inspect "ctxb-$service" > /dev/null 2>&1; then
+            owner="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}/{{index .Config.Labels "com.docker.compose.service"}}/{{index .Config.Labels "ctx-ui.builder"}}' "ctxb-$service")"
+            [ "$owner" = "$project/$service/system" ] || fail "ctxb-$service belongs to another installation"
+        fi
+    done
     pull_images "$version"
     install_extension "$version"
 

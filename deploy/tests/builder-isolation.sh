@@ -492,11 +492,12 @@ check "ports are published on loopback only" equals "127.0.0.1:8090 127.0.0.1:80
 
 echo "== servers"
 check "server A accepts its spec" equals 204 "$(put_spec "$a_id" 0 512)"
-check "server B accepts its spec with a low memory limit" equals 204 "$(put_spec "$b_id" 0 160)"
+check "server B accepts its spec for the build" equals 204 "$(put_spec "$b_id" 0 512)"
 check "server A accepts the first release" equals 202 "$(publish "$a_id" 1 "$work/v1.tar.gz")"
 check "server B accepts the first release" equals 202 "$(publish "$b_id" 1 "$work/v1.tar.gz")"
 check "server A builds" wait_for_state "$a_id" 1 "$built" 600
 check "server B builds" wait_for_state "$b_id" 1 "$built" 600
+check "server B accepts a low runtime memory limit" equals 204 "$(put_spec "$b_id" 0 160)"
 check "server A rolls out" roll_out "$a_id" 1
 check "server B rolls out" roll_out "$b_id" 1
 a_net="${a}-internet"

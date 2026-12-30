@@ -178,6 +178,9 @@
   <data name="IdleDaysOutOfRange" xml:space="preserve">
     <value>days without use before a device is disconnected: a whole number from 1 to {0} is allowed</value>
   </data>
+  <data name="DeviceLimitReached" xml:space="preserve">
+    <value>disconnect extra devices before replacing a device</value>
+  </data>
   <data name="DeviceLimitOutOfRange" xml:space="preserve">
     <value>device limit: a whole number from 1 to {0} is allowed, an empty value removes the limit</value>
   </data>

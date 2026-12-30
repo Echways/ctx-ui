@@ -38,6 +38,9 @@ restarts. The app can continue using its stored OAuth tokens after that.
 - For a client with an access expiry date, the device stays connected throughout
   the subscription, including renewals. MCP calls are blocked when access expires.
   The idle period starts at access expiry or the device's last use, whichever is later.
+  During the renewal window a refresh can still return tokens. The gateway
+  checks the subscription on every call and returns `403 client_expired`
+  until access is renewed. Renewal restores access without another sign-in.
 - For a client without an expiry date, the idle period (30 days by default, 1–365,
   `ctx-ui oauth set --idle-days N`) starts at connection or the device's last use.
   The refresh token lasts for the idle period and is renewed at each exchange.

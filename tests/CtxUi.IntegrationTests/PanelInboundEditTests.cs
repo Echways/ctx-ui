@@ -1,5 +1,7 @@
 using System.Net;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
+using CtxUi.Core.Inbounds;
 using static CtxUi.IntegrationTests.InboundPages;
 using static Microsoft.Playwright.Assertions;
 
@@ -7,6 +9,24 @@ namespace CtxUi.IntegrationTests;
 
 public class PanelInboundEditTests
 {
+    [Fact]
+    public async Task Renaming_an_inbound_preserves_a_limit_in_partial_kilobytes()
+    {
+        await using var gateway = await StartWithoutPollingAsync();
+        await gateway.ArrangeAsync(services => services.GetRequiredService<InboundService>()
+            .AddHttpAsync("echo", new InboundSettings { Url = "https://example.org/mcp", MaxBodyBytes = 1500 }));
+        await using var session = await PanelSession.SignInAsync(gateway);
+        var page = await OpenInboundsAsync(session);
+
+        await Row(page, "echo").GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Изменить" })
+            .ClickAsync();
+        await Dialog(page).GetByLabel("Название").FillAsync("Эхо");
+        await Dialog(page).GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Сохранить" }).ClickAsync();
+        await Expect(Row(page, "echo")).ToContainTextAsync("Эхо");
+
+        Assert.Equal(1500, (await StoredAsync(gateway, "echo")).MaxBodyBytes);
+    }
+
     [Fact]
     public async Task Edited_address_and_limits_take_effect_on_the_next_request()
     {

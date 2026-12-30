@@ -36,6 +36,22 @@ public class PanelRedirectTests
         Assert.Equal(gateway.PanelUrl, signedIn.Headers.Location!.OriginalString);
     }
 
+    [Theory]
+    [InlineData("../other")]
+    [InlineData("%2e%2e/other")]
+    [InlineData("folder\\..\\..\\other")]
+    public async Task After_login_path_normalization_cannot_escape_the_panel(string suffix)
+    {
+        await using var gateway = await GatewayHost.StartAsync();
+        var admin = await gateway.AddAdminAsync();
+        using var panel = new PanelClient(gateway);
+        var path = panel.Root + "/" + suffix;
+
+        using var response = await panel.SignInAsync("root", admin.Password, "?ReturnUrl=" + Uri.EscapeDataString(path));
+
+        Assert.Equal(gateway.PanelUrl, response.Headers.Location!.OriginalString);
+    }
+
     [Fact]
     public async Task After_login_the_visitor_returns_to_the_page_they_asked_for()
     {

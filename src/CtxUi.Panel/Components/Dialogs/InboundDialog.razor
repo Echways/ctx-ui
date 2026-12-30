@@ -1,5 +1,11 @@
 @inject PanelBackend Backend
 
+@if (Slug is not null && _summary is null)
+{
+    <MudProgressLinear Indeterminate="true"/>
+    return;
+}
+
 <Sheet>
     <ChildContent>
         @if (_error is not null)
@@ -48,7 +54,7 @@
     <Actions>
         <button type="button" class="btn-quiet" @onclick="() => MudDialog.Cancel()">@PanelText.Cancel</button>
         <button type="button" class="btn-k pigment"
-                @onclick="SaveAsync">@(Slug is null ? PanelText.AddInbound : PanelText.Save)</button>
+                disabled="@_saving" @onclick="SaveAsync">@(Slug is null ? PanelText.AddInbound : PanelText.Save)</button>
     </Actions>
 </Sheet>
 
@@ -62,6 +68,8 @@
     private bool _replaceHeaders;
     private bool _forwardIdentity;
     private int _timeoutSeconds = Inbound.DefaultRequestTimeoutSeconds;
+    private bool _saving;
+    private int _originalBytes = Inbound.DefaultMaxBodyBytes;
     private int _bodyKilobytes = Inbound.DefaultMaxBodyBytes / 1024;
 
     private InboundSummary? _summary;
@@ -90,7 +98,8 @@
         _url = inbound.Url ?? "";
         _forwardIdentity = inbound.ForwardIdentity;
         _timeoutSeconds = inbound.RequestTimeoutSeconds;
-        _bodyKilobytes = Math.Max(1, inbound.MaxBodyBytes / 1024);
+        _originalBytes = inbound.MaxBodyBytes;
+        _bodyKilobytes = _originalBytes / 1024;
         _storedHeaders = headers switch
         {
             null => PanelText.HeadersLost,
@@ -101,6 +110,10 @@
 
     private async Task SaveAsync()
     {
+        if (_saving || (Slug is not null && _summary is null))
+            return;
+
+        _saving = true;
         try
         {
             var settings = new InboundSettings
@@ -109,7 +122,9 @@
                 Url = _url,
                 ForwardIdentity = _forwardIdentity,
                 RequestTimeoutSeconds = _timeoutSeconds,
-                MaxBodyBytes = (int)Math.Min(int.MaxValue, _bodyKilobytes * 1024L),
+                MaxBodyBytes = _bodyKilobytes == _originalBytes / 1024
+                    ? _originalBytes
+                    : (int)Math.Min(int.MaxValue, _bodyKilobytes * 1024L),
                 UpstreamHeaders = _replaceHeaders ? PairLines.ParseText(_headers) : null
             };
             await Backend.ChangeAsync(services =>
@@ -122,6 +137,10 @@
         catch (DomainException exception)
         {
             _error = Words.Sentence(exception.Message);
+        }
+        finally
+        {
+            _saving = false;
         }
     }
 

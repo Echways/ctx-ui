@@ -12,7 +12,7 @@ public sealed class ApiChanges(IRoutingRefresh routing) : IEndpointFilter
         {
             var result = await next(context);
             if (!HttpMethods.IsGet(context.HttpContext.Request.Method))
-                await routing.RefreshAsync(context.HttpContext.RequestAborted);
+                await routing.RefreshAsync();
 
             return result;
         }

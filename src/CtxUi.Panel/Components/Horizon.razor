@@ -4,7 +4,7 @@
     <p class="hz-read @(_chosen is null ? "" : "on")" role="status">@Readout</p>
     <svg class="hz @(_chosen is null ? "" : "focusing") @(Grow ? "grow" : "")" height="@Height" role="img" tabindex="0"
          aria-label="@Label" aria-description="@(OnOpen.HasDelegate ? PanelText.HorizonOpen : null)"
-         @onkeydown="Move" @onblur="Release" @onmouseleave="Leave">
+         @onkeydown="Move" @onblur="Leave" @onmouseenter="Release" @onmouseleave="Leave">
         <defs>
             <linearGradient id="@_id-base">
                 <stop class="rule-stop clear" offset="0"/>

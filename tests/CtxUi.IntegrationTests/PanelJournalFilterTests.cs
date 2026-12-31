@@ -25,6 +25,7 @@ public class PanelJournalFilterTests
         await Expect(method).ToBeHiddenAsync();
         await Expect(page.Locator(".crumbs")).ToContainTextAsync("tools/list");
         await toggle.PressAsync("Enter");
+        await Expect(method).ToBeVisibleAsync();
         await Expect(method).ToHaveValueAsync("tools/call");
         await method.PressAsync("Escape");
         await Expect(method).ToHaveValueAsync("tools/list");

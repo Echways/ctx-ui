@@ -10,9 +10,11 @@ namespace CtxUi.Panel;
 
 internal static class VersionUpdateEndpoints
 {
+    internal const string Path = "/version-update";
+
     public static void MapVersionUpdate(this WebApplication app)
     {
-        var update = app.MapGroup("/version-update")
+        var update = app.MapGroup(Path)
             .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = IdentityConstants.ApplicationScheme });
 
         update.MapGet("/token", (HttpContext context, IAntiforgery antiforgery) =>

@@ -54,6 +54,19 @@ public class PanelVersionUpdateTests
         await Expect(page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Начать обновление" })).ToHaveCountAsync(0);
     }
 
+    [Fact]
+    public async Task The_version_dialog_shows_loaded_extension_versions()
+    {
+        await using var gateway = await SampleExtensionHost.StartAsync(configure: builder =>
+            builder.Services.AddHttpClient("CtxUiVersionUpdates").ConfigurePrimaryHttpMessageHandler(() => new LatestRelease()));
+        await using var session = await PanelSession.SignInAsync(gateway);
+
+        await session.Page.Locator("button.version").ClickAsync();
+
+        await Expect(session.Page.Locator(".component-versions dt").Last).ToHaveTextAsync("Sample");
+        await Expect(session.Page.Locator(".component-versions dd").Last).ToHaveTextAsync("1.2.3");
+    }
+
     private sealed class LatestRelease : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

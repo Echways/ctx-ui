@@ -1,5 +1,6 @@
 using System.Runtime.Loader;
 using Microsoft.Extensions.FileProviders;
+using Enfilade;
 using CtxUi.Extensions;
 using CtxUi.Server.Api;
 
@@ -12,11 +13,13 @@ public static class ExtensionPipeline
     internal static void Register(PanelLayout layout, IServiceCollection services, ExtensionCatalog catalog,
         IConfiguration section)
     {
+        var panel = new EnfiladeBuilder(services);
         foreach (var extension in catalog.Loaded)
         {
             var manifest = extension.Manifest;
             ServiceRegistration.CreatePrivateDirectory(extension.DataDirectory);
             var editor = layout.EditorFor(manifest.Assembly);
+            panel.AddComponentVersion(manifest.Name, manifest.Version);
             layout.AddPages(extension.Entry.GetType().Assembly);
             try
             {

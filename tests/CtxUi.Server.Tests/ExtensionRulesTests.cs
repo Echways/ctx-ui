@@ -69,6 +69,8 @@ public class ExtensionRulesTests
     [InlineData("login")]
     [InlineData("clients")]
     [InlineData("inbounds")]
+    [InlineData("version-update")]
+    [InlineData("cabinet")]
     [InlineData("api")]
     [InlineData("extensions")]
     [InlineData("_content")]

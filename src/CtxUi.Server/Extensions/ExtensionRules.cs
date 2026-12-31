@@ -5,6 +5,7 @@ using CtxUi.Connect;
 using CtxUi.Extensions;
 using CtxUi.Gateway;
 using CtxUi.Panel;
+using CtxUi.Server.Cabinet;
 
 namespace CtxUi.Server.Extensions;
 
@@ -57,7 +58,8 @@ public static partial class ExtensionRules
     private static HashSet<string> ReservedSegments()
     {
         string[] server =
-            ["/api", "/extensions", "/_content", "/_framework", "/_blazor", GatewayServices.Path, HealthProbe.Path];
+            ["/api", "/extensions", "/_content", "/_framework", "/_blazor",
+                GatewayServices.Path, HealthProbe.Path, CabinetEndpoints.Prefix, VersionUpdateEndpoints.Path];
         var open = ConnectServices.OpenPaths.Select(path => path.Value!);
         return
         [
